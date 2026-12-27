@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>StudentFlow — Gujarat Exam Prep & Anime Community</title>
   <meta name="description" content="StudentFlow — ગુજરાત સ્પર્ધાત્મક પરીક્ષા તૈયારી (TET, TAT, CCE, GPSC), Daily MCQs, Mock Tests, Anime પ્રોફાઈલ અને સ્ટડી ગ્રુપ ચેલેન્જ." />
+    <link rel="icon" type="image/png" href="https://blogger.googleusercontent.com/img/a/AVvXsEhJ3z6iQW-wsiCiSl23qJj-WnDHKmdIPi9bqydM7HqGGjcPyuz-DkWjUJUZ4iJZn2KLzY3SCyzmvmzyju_kjB3F9Q8zFCMGbV7ZoV9yFQ39c3KdniA8yy1TBMS-3JqgnLWciP4-BVFVlkjoHvduvAXZxtK-Nfo9MFhcO1HtsvtDa8fCaUAqUhykDLgWnRE=w200" />
+  <link rel="shortcut icon" type="image/png" href="https://blogger.googleusercontent.com/img/a/AVvXsEhJ3z6iQW-wsiCiSl23qJj-WnDHKmdIPi9bqydM7HqGGjcPyuz-DkWjUJUZ4iJZn2KLzY3SCyzmvmzyju_kjB3F9Q8zFCMGbV7ZoV9yFQ39c3KdniA8yy1TBMS-3JqgnLWciP4-BVFVlkjoHvduvAXZxtK-Nfo9MFhcO1HtsvtDa8fCaUAqUhykDLgWnRE=w200" />
+  <link rel="apple-touch-icon" href="https://blogger.googleusercontent.com/img/a/AVvXsEhJ3z6iQW-wsiCiSl23qJj-WnDHKmdIPi9bqydM7HqGGjcPyuz-DkWjUJUZ4iJZn2KLzY3SCyzmvmzyju_kjB3F9Q8zFCMGbV7ZoV9yFQ39c3KdniA8yy1TBMS-3JqgnLWciP4-BVFVlkjoHvduvAXZxtK-Nfo9MFhcO1HtsvtDa8fCaUAqUhykDLgWnRE=w200" />
+  <meta property="og:image" content="https://blogger.googleusercontent.com/img/a/AVvXsEhJ3z6iQW-wsiCiSl23qJj-WnDHKmdIPi9bqydM7HqGGjcPyuz-DkWjUJUZ4iJZn2KLzY3SCyzmvmzyju_kjB3F9Q8zFCMGbV7ZoV9yFQ39c3KdniA8yy1TBMS-3JqgnLWciP4-BVFVlkjoHvduvAXZxtK-Nfo9MFhcO1HtsvtDa8fCaUAqUhykDLgWnRE=w200" />
+    <link rel="manifest" href="manifest.json" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="StudentFlow" />
   <meta name="theme-color" content="#4f46e5" />
   <meta property="og:title" content="StudentFlow — Gujarat Exam Prep & Anime Study Community" />
   <meta property="og:description" content="TET, TAT, CCE, GPSC મોક ટેસ્ટ, Daily Check-in Streak Rings, Anime અવતાર અને મિત્રો સાથે 6-કલાકની Test Challenge!" />
@@ -125,7 +133,7 @@
 <div id="app-shell" class="hidden min-h-screen flex flex-col max-w-4xl mx-auto bg-slate-50 shadow-xl relative">
   <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-2.5 flex items-center justify-between gap-2">
     <div class="flex items-center gap-2.5 min-w-0">
-      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-teal-500 flex items-center justify-center text-white font-extrabold text-sm shrink-0">SF</div>
+      <img src="https://blogger.googleusercontent.com/img/a/AVvXsEhJ3z6iQW-wsiCiSl23qJj-WnDHKmdIPi9bqydM7HqGGjcPyuz-DkWjUJUZ4iJZn2KLzY3SCyzmvmzyju_kjB3F9Q8zFCMGbV7ZoV9yFQ39c3KdniA8yy1TBMS-3JqgnLWciP4-BVFVlkjoHvduvAXZxtK-Nfo9MFhcO1HtsvtDa8fCaUAqUhykDLgWnRE=w200" alt="StudentFlow" class="w-9 h-9 rounded-full object-cover shrink-0 shadow-sm bg-white" />
       <div class="min-w-0">
         <div class="font-extrabold text-sm text-slate-900 leading-tight truncate">StudentFlow</div>
         <div class="flex items-center gap-1.5">
@@ -135,6 +143,7 @@
       </div>
     </div>
     <div class="flex items-center gap-2 shrink-0">
+      <button id="pwa-install-btn" type="button" class="hidden px-2.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-extrabold shadow-sm transition">📲 Install</button>
       <button id="header-points-btn" type="button" class="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold transition">
         <span>⭐</span><span id="header-points">0</span>
       </button>
@@ -1895,6 +1904,36 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("header-points-btn").addEventListener("click", () => switchTab("profile"));
   if (state.currentUser) enterApp();
   if (window.lucide) lucide.createIcons();
+});
+</script>
+
+<script>
+let sfDeferredPrompt = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  sfDeferredPrompt = e;
+  const btn = document.getElementById("pwa-install-btn");
+  if (btn) btn.classList.remove("hidden");
+});
+window.addEventListener("appinstalled", () => {
+  sfDeferredPrompt = null;
+  const btn = document.getElementById("pwa-install-btn");
+  if (btn) btn.classList.add("hidden");
+});
+document.addEventListener("DOMContentLoaded", () => {
+  const btn = document.getElementById("pwa-install-btn");
+  if (btn) {
+    btn.addEventListener("click", async () => {
+      if (!sfDeferredPrompt) return;
+      sfDeferredPrompt.prompt();
+      try { await sfDeferredPrompt.userChoice; } catch (e) {}
+      sfDeferredPrompt = null;
+      btn.classList.add("hidden");
+    });
+  }
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
 });
 </script>
 </body>
