@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>StudentFlow Admin Panel</title>
+  <meta name="theme-color" content="#0f172a" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Gujarati:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; font-family: 'Inter', 'Noto Sans Gujarati', sans-serif; background: #f1f5f9; color: #0f172a; overflow-x: hidden; }
+    .safe-bottom { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-100">
+
+<!-- TOAST -->
+<div id="toast-box" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-[90%] max-w-sm pointer-events-none"></div>
+
+<!-- ==================== ADMIN PIN GATE ==================== -->
+<div id="pin-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900">
+  <div class="w-full max-w-sm bg-white/10 backdrop-blur-xl border border-white/20 rounded-3xl p-6 text-white shadow-2xl space-y-5">
+    <div class="text-center space-y-2">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-500/30 border border-indigo-400/40 flex items-center justify-center">
+        <i data-lucide="shield-check" class="w-8 h-8 text-indigo-300"></i>
+      </div>
+      <h1 class="text-xl font-extrabold">StudentFlow Admin</h1>
+      <p class="text-xs text-slate-300">તમારો Admin PIN દાખલ કરો (Default: <span class="font-bold text-amber-300">2026</span>)</p>
+    </div>
+    <form id="pin-form" class="space-y-3">
+      <input id="pin-input" type="password" inputmode="numeric" required placeholder="••••" class="w-full text-center tracking-[0.5em] text-lg font-extrabold py-3 rounded-2xl bg-white/15 border border-white/25 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+      <button type="submit" class="w-full py-3 rounded-2xl bg-indigo-500 hover:bg-indigo-600 font-bold text-sm shadow-lg transition">Admin ખોલો</button>
+    </form>
+  </div>
+</div>
+
+<!-- ==================== ADMIN SHELL ==================== -->
+<div id="admin-shell" class="hidden min-h-screen flex flex-col max-w-4xl mx-auto bg-slate-50 shadow-xl">
+  <!-- HEADER -->
+  <header class="sticky top-0 z-30 bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center font-extrabold text-sm shrink-0">SF</div>
+      <div class="min-w-0">
+        <div class="font-extrabold text-sm leading-tight truncate">StudentFlow Admin Panel</div>
+        <div class="flex items-center gap-1.5 mt-0.5">
+          <span id="fb-pill" class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">🟡 Connecting...</span>
+          <span class="text-[10px] text-slate-400 truncate">student-flow-eb2b1</span>
+        </div>
+      </div>
+    </div>
+    <button id="lock-btn" type="button" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1">
+      <i data-lucide="lock" class="w-3.5 h-3.5"></i> Lock
+    </button>
+  </header>
+
+  <!-- TAB BAR -->
+  <div class="bg-white border-b border-slate-200 px-3 py-2 flex gap-1.5 overflow-x-auto no-scrollbar sticky top-[60px] z-20">
+    <button data-atab="dashboard" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-indigo-600 text-white shrink-0">📊 ડેશબોર્ડ</button>
+    <button data-atab="mcqs" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">⚡ Daily MCQs</button>
+    <button data-atab="tests" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">📝 Mock Tests</button>
+    <button data-atab="offers" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">🎁 Offers</button>
+    <button data-atab="courses" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">📚 Courses</button>
+    <button data-atab="materials" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">📄 Material</button>
+    <button data-atab="users" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">👥 Students</button>
+  </div>
+
+  <!-- CONTENT -->
+  <main id="admin-content" class="flex-1 p-4 safe-bottom space-y-4"></main>
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDE_VNKrtGM3o4iOppeN-9pkpXnvf9EOQk",
+  authDomain: "student-flow-eb2b1.firebaseapp.com",
+  databaseURL: "https://student-flow-eb2b1-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "student-flow-eb2b1",
+  storageBucket: "student-flow-eb2b1.firebasestorage.app",
+  messagingSenderId: "925167382571",
+  appId: "1:925167382571:web:b1018160f1062f8523ba6e",
+  measurementId: "G-M8WKY08KJF"
+};
+
+let db = null;
+let live = false;
+let activeTab = "dashboard";
+let data = {
+  users: [],
+  groups: [],
+  daily_mcqs: [],
+  tests: [],
+  offers: [],
+  courses: [],
+  materials: []
+};
+
+const EXAMS = [
+  { id: "tet", name: "TET-1 / TET-2" },
+  { id: "tat_s", name: "TAT-S" },
+  { id: "tat_hs", name: "TAT-HS" },
+  { id: "cce", name: "CCE" },
+  { id: "gpsc", name: "GPSC" },
+  { id: "talati", name: "Talati" },
+  { id: "police", name: "Police / LRD" },
+  { id: "psi", name: "PSI / ASI" },
+  { id: "forest", name: "Forest Guard" }
+];
+
+function toast(msg, type = "ok") {
+  const b = document.getElementById("toast-box");
+  const el = document.createElement("div");
+  el.className = `px-4 py-2.5 rounded-2xl text-xs font-bold text-center shadow-lg ${type === "err" ? "bg-red-600 text-white" : "bg-emerald-600 text-white"}`;
+  el.textContent = msg;
+  b.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+function getPin() {
+  try { return localStorage.getItem("sf_admin_pin") || "2026"; } catch (e) { return "2026"; }
+}
+
+function initFirebase() {
+  try {
+    if (window.firebase && !firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    if (!window.firebase) return;
+    db = firebase.database();
+    db.ref(".info/connected").on("value", s => {
+      live = Boolean(s.val());
+      const p = document.getElementById("fb-pill");
+      if (live) {
+        p.textContent = "🟢 Live";
+        p.className = "text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30";
+      } else {
+        p.textContent = "🟡 Offline";
+        p.className = "text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30";
+      }
+    });
+
+    ["users", "groups"].forEach(node => {
+      db.ref(node).on("value", s => {
+        const v = s.val();
+        data[node] = v ? Object.values(v).filter(Boolean) : [];
+        if (activeTab === "dashboard" || activeTab === "users") renderTab();
+      });
+    });
+
+    ["daily_mcqs", "tests", "offers", "courses", "materials"].forEach(node => {
+      db.ref("content/" + node).on("value", s => {
+        const v = s.val();
+        data[node] = v ? Object.entries(v).map(([k, val]) => ({ _key: k, ...val })) : [];
+        renderTab();
+      });
+    });
+  } catch (e) {
+    toast("Firebase કનેક્ટ ન થયું (Offline Mode)", "err");
+  }
+}
+
+function saveNode(node, obj) {
+  const id = obj.id || (node.slice(0, 3) + "_" + Date.now());
+  obj.id = id;
+  if (db) {
+    db.ref("content/" + node + "/" + id).set(obj)
+      .then(() => toast("✅ Firebase માં સેવ થઈ ગયું!"))
+      .catch(() => toast("❌ સેવ કરવામાં ભૂલ (Rules ચેક કરો)", "err"));
+  } else {
+    data[node].unshift({ _key: id, ...obj });
+    renderTab();
+    toast("લોકલ સેવ થયું (Offline Mode)");
+  }
+}
+
+function delNode(node, key) {
+  if (db) {
+    db.ref("content/" + node + "/" + key).remove()
+      .then(() => toast("🗑️ ડિલીટ થઈ ગયું!"))
+      .catch(() => toast("ડિલીટ ન થયું", "err"));
+  } else {
+    data[node] = data[node].filter(x => (x._key || x.id) !== key);
+    renderTab();
+  }
+}
+
+function switchTab(t) {
+  activeTab = t;
+  document.querySelectorAll(".atab-btn").forEach(b => {
+    const on = b.dataset.atab === t;
+    b.className = `atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition ${on ? "bg-indigo-600 text-white shadow" : "bg-slate-100 text-slate-600"}`;
+  });
+  renderTab();
+}
+
+function renderTab() {
+  const c = document.getElementById("admin-content");
+  if (!c) return;
+
+  if (activeTab === "dashboard") {
+    c.innerHTML = `
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+          <div class="text-xs font-bold text-slate-500">કુલ વિદ્યાર્થીઓ</div>
+          <div class="text-2xl font-extrabold text-indigo-600 mt-1">${data.users.length}</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+          <div class="text-xs font-bold text-slate-500">સ્ટડી ગ્રુપ્સ</div>
+          <div class="text-2xl font-extrabold text-teal-600 mt-1">${data.groups.length}</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+          <div class="text-xs font-bold text-slate-500">Daily MCQs</div>
+          <div class="text-2xl font-extrabold text-amber-600 mt-1">${data.daily_mcqs.length}</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+          <div class="text-xs font-bold text-slate-500">Mock Tests</div>
+          <div class="text-2xl font-extrabold text-rose-600 mt-1">${data.tests.length}</div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h3 class="font-extrabold text-sm text-slate-900">⚡ ઝડપી કામ (Quick Actions)</h3>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <button data-go="mcqs" type="button" class="p-3 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">+ નવો Daily MCQ</button>
+          <button data-go="tests" type="button" class="p-3 rounded-xl bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold">+ નવો Mock Test</button>
+          <button data-go="offers" type="button" class="p-3 rounded-xl bg-pink-50 text-pink-800 border border-pink-200 text-xs font-bold">+ નવી Offer</button>
+          <button data-go="courses" type="button" class="p-3 rounded-xl bg-teal-50 text-teal-800 border border-teal-200 text-xs font-bold">+ Paid Course</button>
+          <button data-go="materials" type="button" class="p-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">+ PDF Material</button>
+          <button data-go="users" type="button" class="p-3 rounded-xl bg-slate-100 text-slate-800 border border-slate-200 text-xs font-bold">👥 Students મેનેજ</button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+        <h3 class="font-extrabold text-sm text-slate-900">🔐 Admin PIN બદલો</h3>
+        <form id="change-pin-form" class="flex gap-2">
+          <input id="new-pin-inp" type="password" inputmode="numeric" minlength="4" required placeholder="નવો PIN (4+ આંકડા)" class="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">બદલો</button>
+        </form>
+      </div>
+    `;
+    c.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.go)));
+    c.querySelector("#change-pin-form").addEventListener("submit", e => {
+      e.preventDefault();
+      const np = c.querySelector("#new-pin-inp").value.trim();
+      try { localStorage.setItem("sf_admin_pin", np); } catch (err) {}
+      c.querySelector("#new-pin-inp").value = "";
+      toast("નવો Admin PIN સેવ થઈ ગયો!");
+    });
+  } else if (activeTab === "mcqs") {
+    c.innerHTML = `
+      <form id="mcq-form" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h3 class="font-extrabold text-sm text-slate-900">+ આજનો નવો MCQ ઉમેરો</h3>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="m-tag" required placeholder="Tag (દા.ત. Current Affairs)" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          <input id="m-pts" type="number" required value="10" placeholder="Points" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        </div>
+        <textarea id="m-q" required rows="2" placeholder="પ્રશ્ન લખો..." class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"></textarea>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="m-o0" required placeholder="વિકલ્પ A" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          <input id="m-o1" required placeholder="વિકલ્પ B" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          <input id="m-o2" required placeholder="વિકલ્પ C" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          <input id="m-o3" required placeholder="વિકલ્પ D" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        </div>
+        <select id="m-ans" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-bold">
+          <option value="0">સાચો જવાબ: A</option>
+          <option value="1">સાચો જવાબ: B</option>
+          <option value="2">સાચો જવાબ: C</option>
+          <option value="3">સાચો જવાબ: D</option>
+        </select>
+        <textarea id="m-exp" required rows="2" placeholder="વિગતવાર સમજૂતી લખો..." class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"></textarea>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs">MCQ પબ્લિશ કરો</button>
+      </form>
+      <div class="space-y-2">
+        ${data.daily_mcqs.map(m => `
+          <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-start justify-between gap-2">
+            <div class="text-xs"><span class="font-bold text-indigo-600">[${m.tag}]</span> <strong>${m.q}</strong><div class="text-[11px] text-emerald-700 mt-0.5">+${m.points} Pts • જવાબ: ${String.fromCharCode(65 + Number(m.answer || 0))}</div></div>
+            <button data-del-node="daily_mcqs" data-del-key="${m._key || m.id}" type="button" class="text-red-500 text-xs font-bold shrink-0">🗑️</button>
+          </div>
+        `).join("")}
+      </div>
+    `;
+    c.querySelector("#mcq-form").addEventListener("submit", e => {
+      e.preventDefault();
+      saveNode("daily_mcqs", {
+        tag: c.querySelector("#m-tag").value.trim(),
+        points: Number(c.querySelector("#m-pts").value) || 10,
+        q: c.querySelector("#m-q").value.trim(),
+        options: [c.querySelector("#m-o0").value.trim(), c.querySelector("#m-o1").value.trim(), c.querySelector("#m-o2").value.trim(), c.querySelector("#m-o3").value.trim()],
+        answer: Number(c.querySelector("#m-ans").value),
+        exp: c.querySelector("#m-exp").value.trim(),
+        createdAt: Date.now()
+      });
+      e.target.reset();
+    });
+  } else if (activeTab === "tests") {
+    c.innerHTML = `
+      <form id="test-form" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h3 class="font-extrabold text-sm text-slate-900">+ નવો MCQ Test / Full Mock Test</h3>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="t-exam" class="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-bold">
+            ${EXAMS.map(ex => `<option value="${ex.id}">${ex.name}</option>`).join("")}
+          </select>
+          <select id="t-type" class="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-bold">
+            <option value="MCQ Test">MCQ Test</option>
+            <option value="Full Mock Test">Full Mock Test</option>
+          </select>
+        </div>
+        <input id="t-title" required placeholder="ટેસ્ટનું નામ (દા.ત. TET-2 Maths Set 2)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        <div class="grid grid-cols-2 gap-2">
+          <input id="t-dur" type="number" required value="15" placeholder="સમય (મિનિટ)" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          <input id="t-pts" type="number" required value="15" placeholder="Points / પ્રશ્ન" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        </div>
+        <textarea id="t-json" required rows="4" placeholder='પ્રશ્નો JSON: [{"q":"પ્રશ્ન?","options":["A","B","C","D"],"answer":0}]' class="w-full px-3 py-2 text-[11px] font-mono rounded-xl border border-slate-200"></textarea>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs">ટેસ્ટ Firebase માં ઉમેરો</button>
+      </form>
+      <div class="space-y-2">
+        ${data.tests.map(t => `
+          <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-2">
+            <div class="text-xs"><strong>${t.title}</strong><div class="text-[11px] text-slate-500">${t.examId} • ${t.type} • ${(t.questions || []).length} Qs • +${t.pointsPerQ} Pts/Q</div></div>
+            <button data-del-node="tests" data-del-key="${t._key || t.id}" type="button" class="text-red-500 text-xs font-bold">🗑️</button>
+          </div>
+        `).join("")}
+      </div>
+    `;
+    c.querySelector("#test-form").addEventListener("submit", e => {
+      e.preventDefault();
+      let qs = [];
+      try { qs = JSON.parse(c.querySelector("#t-json").value.trim()); }
+      catch (err) { toast("JSON ફોર્મેટ ખોટું છે!", "err"); return; }
+      saveNode("tests", {
+        examId: c.querySelector("#t-exam").value,
+        type: c.querySelector("#t-type").value,
+        title: c.querySelector("#t-title").value.trim(),
+        durationMin: Number(c.querySelector("#t-dur").value) || 15,
+        pointsPerQ: Number(c.querySelector("#t-pts").value) || 15,
+        questions: qs,
+        createdAt: Date.now()
+      });
+      e.target.reset();
+    });
+  } else if (activeTab === "offers") {
+    c.innerHTML = `
+      <form id="offer-form" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h3 class="font-extrabold text-sm text-slate-900">+ Home Slider Offer ઉમેરો</h3>
+        <input id="o-badge" required placeholder="Badge (દા.ત. 50% OFF)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        <input id="o-title" required placeholder="Offer Title" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        <input id="o-desc" required placeholder="ટૂંકી વિગત" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-pink-600 text-white font-bold text-xs">Offer ઉમેરો</button>
+      </form>
+      <div class="space-y-2">
+        ${data.offers.map(o => `
+          <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-2">
+            <div class="text-xs"><span class="text-pink-600 font-bold">${o.badge}</span> • <strong>${o.title}</strong></div>
+            <button data-del-node="offers" data-del-key="${o._key || o.id}" type="button" class="text-red-500 text-xs font-bold">🗑️</button>
+          </div>
+        `).join("")}
+      </div>
+    `;
+    c.querySelector("#offer-form").addEventListener("submit", e => {
+      e.preventDefault();
+      saveNode("offers", {
+        badge: c.querySelector("#o-badge").value.trim(),
+        title: c.querySelector("#o-title").value.trim(),
+        desc: c.querySelector("#o-desc").value.trim(),
+        cta: "હવે જુઓ",
+        targetTab: "courses",
+        bg: "from-indigo-600 via-purple-600 to-pink-600"
+      });
+      e.target.reset();
+    });
+  } else if (activeTab === "courses") {
+    c.innerHTML = `
+      <form id="course-form" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h3 class="font-extrabold text-sm text-slate-900">+ Paid Course ઉમેરો</h3>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="c-exam" required placeholder="Exam (TET/TAT/CCE/GPSC)" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          <input id="c-title" required placeholder="કોર્સનું નામ" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          <input id="c-price" type="number" required placeholder="Price ₹" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          <input id="c-old" type="number" required placeholder="Old Price ₹" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        </div>
+        <input id="c-feat" required placeholder="Features (comma થી અલગ કરો)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-teal-600 text-white font-bold text-xs">Course ઉમેરો</button>
+      </form>
+      <div class="space-y-2">
+        ${data.courses.map(cr => `
+          <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-2">
+            <div class="text-xs"><strong>${cr.title}</strong> (${cr.exam}) — ₹${cr.price}</div>
+            <button data-del-node="courses" data-del-key="${cr._key || cr.id}" type="button" class="text-red-500 text-xs font-bold">🗑️</button>
+          </div>
+        `).join("")}
+      </div>
+    `;
+    c.querySelector("#course-form").addEventListener("submit", e => {
+      e.preventDefault();
+      saveNode("courses", {
+        exam: c.querySelector("#c-exam").value.trim(),
+        title: c.querySelector("#c-title").value.trim(),
+        price: Number(c.querySelector("#c-price").value),
+        oldPrice: Number(c.querySelector("#c-old").value),
+        instructor: "StudentFlow Team",
+        features: c.querySelector("#c-feat").value.split(",").map(x => x.trim()).filter(Boolean),
+        color: "from-indigo-600 to-blue-600"
+      });
+      e.target.reset();
+    });
+  } else if (activeTab === "materials") {
+    c.innerHTML = `
+      <form id="mat-form" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h3 class="font-extrabold text-sm text-slate-900">+ PDF / Study Material ઉમેરો</h3>
+        <input id="mt-title" required placeholder="મટીરીયલનું નામ" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        <div class="grid grid-cols-2 gap-2">
+          <input id="mt-cat" required placeholder="વિષય (Science/Maths/GK)" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          <input id="mt-price" type="number" required value="0" placeholder="0 = Free" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        </div>
+        <input id="mt-url" placeholder="PDF / Drive લિંક (optional)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        <input id="mt-desc" required placeholder="ટૂંકી વિગત" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs">Material ઉમેરો</button>
+      </form>
+      <div class="space-y-2">
+        ${data.materials.map(m => `
+          <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-2">
+            <div class="text-xs"><strong>${m.title}</strong> — ${m.free ? "FREE" : "₹" + m.price}</div>
+            <button data-del-node="materials" data-del-key="${m._key || m.id}" type="button" class="text-red-500 text-xs font-bold">🗑️</button>
+          </div>
+        `).join("")}
+      </div>
+    `;
+    c.querySelector("#mat-form").addEventListener("submit", e => {
+      e.preventDefault();
+      const pr = Number(c.querySelector("#mt-price").value) || 0;
+      saveNode("materials", {
+        title: c.querySelector("#mt-title").value.trim(),
+        category: c.querySelector("#mt-cat").value.trim(),
+        type: "PDF Notes",
+        price: pr,
+        free: pr === 0,
+        url: c.querySelector("#mt-url").value.trim(),
+        desc: c.querySelector("#mt-desc").value.trim()
+      });
+      e.target.reset();
+    });
+  } else if (activeTab === "users") {
+    c.innerHTML = `
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-extrabold text-sm text-slate-900">👥 રજિસ્ટર્ડ વિદ્યાર્થીઓ (${data.users.length})</h3>
+        </div>
+        <div class="space-y-2">
+          ${data.users.length ? data.users.map(u => `
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 flex-wrap">
+              <div class="text-xs">
+                <div class="font-extrabold text-slate-900">${u.name || "-"} <span class="text-indigo-600">@${u.username}</span></div>
+                <div class="text-[10px] text-slate-500">${u.taluka || ""}, ${(u.district || "").split(" ")[0]} • 🔥 ${u.streakDays || 0}d • ⭐ ${u.points || 0} Pts</div>
+              </div>
+              <div class="flex gap-1.5">
+                <button data-bonus-u="${u.username}" data-bonus-amt="100" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-700 text-[10px] font-bold">+100 Pts</button>
+                <button data-bonus-u="${u.username}" data-bonus-amt="-100" type="button" class="px-2.5 py-1 rounded-lg bg-red-100 text-red-700 text-[10px] font-bold">-100 Pts</button>
+              </div>
+            </div>
+          `).join("") : `<p class="text-xs text-slate-400 text-center py-4">હજી કોઈ લાઈવ વિદ્યાર્થી મળ્યા નથી</p>`}
+        </div>
+      </div>
+    `;
+    c.querySelectorAll("[data-bonus-u]").forEach(b => {
+      b.addEventListener("click", () => {
+        const un = b.dataset.bonusU;
+        const amt = Number(b.dataset.bonusAmt);
+        const u = data.users.find(x => x.username === un);
+        if (!u || !db) return;
+        const nextPts = Math.max(0, (u.points || 0) + amt);
+        db.ref("users/" + un + "/points").set(nextPts)
+          .then(() => toast(`@${un} ના પોઈન્ટ્સ: ${nextPts} Pts`))
+          .catch(() => toast("અપડેટ ન થયું", "err"));
+      });
+    });
+  }
+
+  // Delete buttons
+  c.querySelectorAll("[data-del-node]").forEach(b => {
+    b.addEventListener("click", () => delNode(b.dataset.delNode, b.dataset.delKey));
+  });
+  if (window.lucide) lucide.createIcons();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  initFirebase();
+  document.getElementById("pin-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const val = document.getElementById("pin-input").value.trim();
+    if (val === getPin()) {
+      document.getElementById("pin-screen").classList.add("hidden");
+      document.getElementById("admin-shell").classList.remove("hidden");
+      renderTab();
+      toast("સ્વાગત છે, Admin!");
+    } else {
+      toast("ખોટો Admin PIN!", "err");
+    }
+  });
+  document.getElementById("lock-btn").addEventListener("click", () => {
+    document.getElementById("admin-shell").classList.add("hidden");
+    document.getElementById("pin-screen").classList.remove("hidden");
+    document.getElementById("pin-input").value = "";
+  });
+  document.querySelectorAll(".atab-btn").forEach(b => {
+    b.addEventListener("click", () => switchTab(b.dataset.atab));
+  });
+  if (window.lucide) lucide.createIcons();
+});
+</script>
+</body>
+</html>
