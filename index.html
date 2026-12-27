@@ -52,6 +52,10 @@
     @keyframes sfMarquee { 0% { transform: translateX(100%); } 100% { transform: translateX(-100%); } }
     .sf-marquee { display: inline-block; white-space: nowrap; animation: sfMarquee 18s linear infinite; }
     .sf-marquee:hover { animation-play-state: paused; }
+  
+    @media print { #pdf-viewer-overlay { display: none !important; } }
+    #pdf-viewer-overlay { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    #pdf-viewer-frame { touch-action: pan-y; }
   </style>
 </head>
 <body class="bg-slate-100 min-h-screen">
@@ -471,6 +475,43 @@ function showToast(msg, type = "success") {
   c.appendChild(el);
   setTimeout(() => el.remove(), 3000);
 }
+
+
+function toPdfEmbedUrl(rawUrl) {
+  const u = (rawUrl || "").trim();
+  if (!u) return "";
+  // Google Drive /file/d/<ID>/...
+  const m1 = u.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+  if (m1 && m1[1]) return "https://drive.google.com/file/d/" + m1[1] + "/preview";
+  // Google Drive ?id=<ID> or &id=<ID>
+  const m2 = u.match(/drive\.google\.com\/.*[?&]id=([a-zA-Z0-9_-]+)/i);
+  if (m2 && m2[1]) return "https://drive.google.com/file/d/" + m2[1] + "/preview";
+  // Direct PDF URL -> Google Docs embedded viewer (no download)
+  if (/\.pdf(\?|$)/i.test(u)) return "https://docs.google.com/gview?embedded=true&url=" + encodeURIComponent(u);
+  return u;
+}
+function openPdfViewer(title, rawUrl) {
+  const embed = toPdfEmbedUrl(rawUrl);
+  if (!embed) return;
+  const ov = document.getElementById("pdf-viewer-overlay");
+  const ttl = document.getElementById("pdf-viewer-title");
+  const frm = document.getElementById("pdf-viewer-frame");
+  if (!ov || !frm) return;
+  if (ttl) ttl.textContent = title || "PDF Viewer";
+  frm.src = embed;
+  ov.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+}
+function closePdfViewer() {
+  const ov = document.getElementById("pdf-viewer-overlay");
+  const frm = document.getElementById("pdf-viewer-frame");
+  if (frm) frm.src = "about:blank";
+  if (ov) ov.classList.add("hidden");
+  document.body.style.overflow = "";
+}
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("pdf-close-btn")?.addEventListener("click", closePdfViewer);
+});
 
 function openModal(title, html, onReady) {
   document.getElementById("modal-title").textContent = title;
@@ -1221,7 +1262,7 @@ function renderCourses() {
   el.querySelectorAll("[data-open-pc]").forEach(b => b.addEventListener("click", () => {
     const pc = state.pointCourses.find(x => x.id === b.dataset.openPc);
     if (!pc) return;
-    if (pc.url) window.open(pc.url, "_blank", "noopener");
+    if (pc.url) openPdfViewer(pc.title, pc.url);
     else openModal(pc.title, `<div class="text-center space-y-2"><p class="text-xs text-slate-600">${pc.desc || ""}</p><p class="text-[10px] text-slate-400 pt-2">© StudentFlow</p></div>`);
   }));
 }
@@ -1270,7 +1311,7 @@ function renderMaterial() {
   el.querySelectorAll("[data-open-mat]").forEach(b => b.addEventListener("click", () => {
     const m = state.materials.find(x => x.id === b.dataset.openMat);
     if (!m) return;
-    if (m.url) window.open(m.url, "_blank", "noopener");
+    if (m.url) openPdfViewer(m.title, m.url);
     else openModal(m.title, `<div class="text-center space-y-2"><p class="text-xs text-slate-600">${m.desc || ""}</p><div class="text-[10px] text-slate-400 pt-2">© StudentFlow</div></div>`);
   }));
   el.querySelectorAll("[data-buy-mat]").forEach(b => b.addEventListener("click", () => {
@@ -1936,5 +1977,37 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 </script>
+
+<!-- ==================== IN-APP VIEW-ONLY PDF VIEWER ==================== -->
+<div id="pdf-viewer-overlay" oncontextmenu="return false" class="hidden fixed inset-0 z-[90] bg-slate-950 flex flex-col select-none">
+  <div class="bg-slate-900 text-white px-3 py-2.5 flex items-center justify-between gap-2 border-b border-white/10 shrink-0">
+    <button id="pdf-close-btn" type="button" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold shrink-0">← પાછા</button>
+    <div id="pdf-viewer-title" class="text-xs font-extrabold truncate flex-1 text-center">PDF Viewer</div>
+    <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[10px] font-bold shrink-0">🔒 View Only</span>
+  </div>
+  <div class="relative flex-1 bg-slate-800 overflow-hidden">
+    <!-- Protective shield blocking Drive top toolbar (pop-out / download / open buttons) -->
+    <div id="pdf-top-shield" oncontextmenu="return false" class="absolute top-0 left-0 right-0 h-[62px] z-20 bg-slate-900/95 flex items-center justify-center px-3 border-b border-white/10">
+      <span class="text-[11px] font-semibold text-slate-300">↕ માત્ર ઉપર-નીચે સ્ક્રોલ કરીને વાંચો • Download / Click બંધ છે</span>
+    </div>
+    <!-- Subtle bottom-right shield over Drive zoom/menu float button if any -->
+    <div oncontextmenu="return false" class="absolute bottom-0 right-0 w-16 h-16 z-20 bg-transparent"></div>
+    <iframe id="pdf-viewer-frame"
+      src="about:blank"
+      class="w-full h-full border-0 bg-slate-800"
+      sandbox="allow-scripts allow-same-origin"
+      referrerpolicy="no-referrer"
+      allow=""
+      title="StudentFlow PDF Viewer"></iframe>
+    <!-- Diagonal faint watermark -->
+    <div class="pointer-events-none fixed inset-0 flex items-center justify-center z-10 overflow-hidden opacity-[0.06]">
+      <div class="-rotate-30 text-white text-3xl font-extrabold tracking-widest whitespace-nowrap">© StudentFlow</div>
+    </div>
+  </div>
+  <div class="bg-slate-900 text-slate-400 text-[10px] font-semibold text-center py-1.5 border-t border-white/10 shrink-0 pb-[calc(6px+env(safe-area-inset-bottom,0px))]">
+    © StudentFlow • સુરક્ષિત View-Only મોડ (સ્ક્રોલ અપ / ડાઉન)
+  </div>
+</div>
+
 </body>
 </html>
