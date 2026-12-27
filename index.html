@@ -1995,10 +1995,8 @@ document.addEventListener("DOMContentLoaded", () => {
     <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[10px] font-bold shrink-0">🔒 View Only</span>
   </div>
   <div class="relative flex-1 bg-slate-800 overflow-hidden">
-    <!-- Protective shield blocking Drive top toolbar (pop-out / download / open buttons) -->
-    <div id="pdf-top-shield" oncontextmenu="return false" class="absolute top-0 left-0 right-0 h-[62px] z-20 bg-slate-900/95 flex items-center justify-center px-3 border-b border-white/10">
-      <span class="text-[11px] font-semibold text-slate-300">↕ માત્ર ઉપર-નીચે સ્ક્રોલ કરીને વાંચો • Download / Click બંધ છે</span>
-    </div>
+    <!-- Invisible transparent shield blocking Drive top toolbar (pop-out / download / open buttons) -->
+    <div id="pdf-top-shield" oncontextmenu="return false" class="absolute top-0 left-0 right-0 h-[62px] z-20 bg-transparent"></div>
     <!-- Subtle bottom-right shield over Drive zoom/menu float button if any -->
     <div oncontextmenu="return false" class="absolute bottom-0 right-0 w-16 h-16 z-20 bg-transparent"></div>
     <iframe id="pdf-viewer-frame"
