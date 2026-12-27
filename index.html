@@ -726,10 +726,6 @@ function renderHome() {
     ${annHtml}
     ${offerHtml}
     <div class="space-y-3">
-      <h3 class="font-extrabold text-base text-slate-900">⚡ આજના કરંટ MCQs (સમજૂતી સાથે)</h3>
-      <div class="space-y-3">${mcqsHtml}</div>
-    </div>
-    <div class="space-y-3">
       <h3 class="font-extrabold text-base text-slate-900">🎯 પરીક્ષા મુજબ કોર્સ</h3>
       <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
         ${(state.exams.length ? state.exams : EXAMS).map(ex => `
@@ -740,6 +736,10 @@ function renderHome() {
           </button>
         `).join("")}
       </div>
+    </div>
+    <div class="space-y-3">
+      <h3 class="font-extrabold text-base text-slate-900">⚡ આજના કરંટ MCQs (સમજૂતી સાથે)</h3>
+      <div class="space-y-3">${mcqsHtml}</div>
     </div>
   `;
 
