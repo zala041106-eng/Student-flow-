@@ -75,10 +75,6 @@
         </div>
       </div>
       <div>
-        <label class="block text-xs font-semibold text-slate-600 mb-1">રેફરલ કોડ (@username) — Optional</label>
-        <input id="reg-referral" type="text" placeholder="મિત્રનું @username (બંનેને બોનસ Points)" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500" />
-      </div>
-      <div>
         <label class="block text-xs font-semibold text-slate-600 mb-1">પાસવર્ડ / PIN</label>
         <input id="login-password" type="password" required placeholder="••••" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
       </div>
@@ -107,6 +103,10 @@
           <label class="block text-xs font-semibold text-slate-600 mb-1">તાલુકો (Taluko)</label>
           <select id="reg-taluka" required class="w-full px-2.5 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
         </div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">રેફરલ કોડ (@username) — Optional</label>
+        <input id="reg-referral" type="text" placeholder="મિત્રનું @username (બંનેને બોનસ Points)" class="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500" />
       </div>
       <div>
         <label class="block text-xs font-semibold text-slate-600 mb-1">પાસવર્ડ / PIN</label>
@@ -555,8 +555,10 @@ function initAuthUI() {
     const refCode = refInputEl ? refInputEl.value.trim().toLowerCase().replace(/^@/, "") : "";
     let refBonus = 0;
     let appliedRef = "";
+    let refAlreadyUsed = false;
+    try { refAlreadyUsed = localStorage.getItem("sf_ref_used_v1") === "1"; } catch (err) {}
     const configuredBonus = Math.max(0, Number(state.settings.referralBonus) || 50);
-    if (refCode && refCode !== uname && configuredBonus > 0) {
+    if (refCode && refCode !== uname && configuredBonus > 0 && !refAlreadyUsed) {
       let refUser = state.users.find(x => x.username.toLowerCase() === refCode);
       if (!refUser && fbDb) {
         try {
@@ -569,6 +571,7 @@ function initAuthUI() {
         appliedRef = refUser.username;
         refUser.points = (Number(refUser.points) || 0) + configuredBonus;
         saveUser(refUser);
+        try { localStorage.setItem("sf_ref_used_v1", "1"); } catch (err) {}
       }
     }
 
