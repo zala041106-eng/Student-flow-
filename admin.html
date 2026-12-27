@@ -469,7 +469,8 @@ function renderTab() {
     c.innerHTML = `
       ${rankPanelHtml}
       <form id="test-form" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
-        <h3 class="font-extrabold text-sm text-slate-900">+ નવો MCQ Test / Full Mock Test</h3>
+        <h3 class="font-extrabold text-sm text-slate-900">+ નવો MCQ Test / Edit Mock Test</h3>
+        <input id="t-id" type="hidden" value="" />
         <div class="grid grid-cols-2 gap-2">
           <select id="t-exam" class="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-bold">
             ${(data.exams.length ? data.exams : EXAMS).map(ex => `<option value="${ex.id}">${ex.name}</option>`).join("")}
@@ -482,7 +483,7 @@ function renderTab() {
         <input id="t-title" required placeholder="ટેસ્ટનું નામ (દા.ત. TET-2 Maths Set 2)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
         <div class="grid grid-cols-3 gap-2">
           <input id="t-dur" type="number" required value="15" placeholder="સમય (મિનિટ)" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
-          <input id="t-pts" type="number" required value="15" placeholder="Pts/પ્રશ્ન" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          <input id="t-pts" type="number" required value="2" placeholder="Pts/પ્રશ્ન" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
           <select id="t-neg" class="px-2 py-2 text-xs rounded-xl border border-slate-200 bg-white font-bold">
             <option value="0">Neg: 0</option>
             <option value="0.25">Neg: -0.25</option>
@@ -490,6 +491,10 @@ function renderTab() {
           </select>
         </div>
         <label class="flex items-center gap-2 text-xs font-bold text-slate-700"><input id="t-rank-pub" type="checkbox" checked class="rounded" /> ટેસ્ટ Ranking તરત Students ને બતાવો (અનચેક કરશો તો Admin Declare કરે પછી દેખાશે)</label>
+        <div class="space-y-1">
+          <label class="block text-[10px] font-bold text-slate-500">📥 CSV અથવા JSON ફાઈલ અપલોડ કરો (Optional):</label>
+          <input id="t-file" type="file" accept=".csv,.json,.txt" class="w-full text-[11px] text-slate-600" />
+        </div>
         <textarea id="t-json" required rows="4" placeholder='પ્રશ્નો JSON: [{"q":"પ્રશ્ન?","options":["A","B","C","D"],"answer":0,"exp":"સમજૂતી"}]' class="w-full px-3 py-2 text-[11px] font-mono rounded-xl border border-slate-200"></textarea>
         <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs">ટેસ્ટ Firebase માં ઉમેરો</button>
       </form>
@@ -507,6 +512,7 @@ function renderTab() {
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button data-open-rank="${tid}" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">🏆 Ranking (${cnt})</button>
+              <button data-edit-test="${tid}" type="button" class="text-indigo-600 text-xs font-bold px-1">✏️</button>
               <button data-del-node="tests" data-del-key="${t._key || t.id}" type="button" class="text-red-500 text-xs font-bold px-1">🗑️</button>
             </div>
           </div>`;
@@ -518,19 +524,65 @@ function renderTab() {
       let qs = [];
       try { qs = JSON.parse(c.querySelector("#t-json").value.trim()); }
       catch (err) { toast("JSON ફોર્મેટ ખોટું છે!", "err"); return; }
+      const editId = c.querySelector("#t-id").value.trim();
       saveNode("tests", {
+        id: editId || undefined,
         examId: c.querySelector("#t-exam").value,
         type: c.querySelector("#t-type").value,
         title: c.querySelector("#t-title").value.trim(),
         durationMin: Number(c.querySelector("#t-dur").value) || 15,
-        pointsPerQ: Number(c.querySelector("#t-pts").value) || 15,
+        pointsPerQ: Number(c.querySelector("#t-pts").value) || 2,
         negMark: Number(c.querySelector("#t-neg").value) || 0,
         rankingPublic: c.querySelector("#t-rank-pub").checked,
         questions: qs,
         createdAt: Date.now()
       });
+      c.querySelector("#t-id").value = "";
       e.target.reset();
     });
+    c.querySelector("#t-file")?.addEventListener("change", e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        const raw = (r.result || "").trim();
+        if (raw.startsWith("[")) {
+          c.querySelector("#t-json").value = raw;
+          toast("✅ JSON ફાઈલ લોડ થઈ ગઈ!");
+        } else {
+          const parsed = [];
+          raw.split(/\r?\n/).forEach(line => {
+            const cols = line.split(",").map(s => s.trim());
+            if (cols.length >= 7) {
+              parsed.push({ tag: cols[0] || "GK", q: cols[1], options: [cols[2], cols[3], cols[4], cols[5]], answer: Number(cols[6]) || 0, exp: cols[7] || "" });
+            }
+          });
+          if (parsed.length) {
+            c.querySelector("#t-json").value = JSON.stringify(parsed, null, 2);
+            toast(`✅ CSV માંથી ${parsed.length} પ્રશ્નો લોડ થયા!`);
+          } else {
+            toast("CSV ફોર્મેટ ખોટું છે!", "err");
+          }
+        }
+      };
+      r.readAsText(f);
+    });
+    c.querySelectorAll("[data-edit-test]").forEach(b => b.addEventListener("click", () => {
+      const tid = b.dataset.editTest;
+      const tObj = data.tests.find(x => x.id === tid || x._key === tid);
+      if (!tObj) return;
+      c.querySelector("#t-id").value = tObj.id || tObj._key;
+      c.querySelector("#t-exam").value = tObj.examId || "tet";
+      c.querySelector("#t-type").value = tObj.type || "MCQ Test";
+      c.querySelector("#t-title").value = tObj.title || "";
+      c.querySelector("#t-dur").value = tObj.durationMin || 15;
+      c.querySelector("#t-pts").value = tObj.pointsPerQ !== undefined ? tObj.pointsPerQ : 2;
+      c.querySelector("#t-neg").value = String(tObj.negMark || 0);
+      c.querySelector("#t-rank-pub").checked = tObj.rankingPublic !== false;
+      c.querySelector("#t-json").value = JSON.stringify(tObj.questions || [], null, 2);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      toast("✏️ ટેસ્ટ Edit મોડમાં લોડ થયો!");
+    }));
     c.querySelectorAll("[data-open-rank]").forEach(b => b.addEventListener("click", () => {
       data.selectedRankTestId = b.dataset.openRank;
       renderTab();
