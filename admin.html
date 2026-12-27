@@ -67,6 +67,7 @@
     <button data-atab="offers" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">🎁 Offers</button>
     <button data-atab="courses" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">📚 Courses</button>
     <button data-atab="materials" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">📄 Material</button>
+    <button data-atab="orders" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">💳 Orders</button>
     <button data-atab="users" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">👥 Students</button>
   </div>
 
@@ -96,7 +97,9 @@ let data = {
   tests: [],
   offers: [],
   courses: [],
-  materials: []
+  materials: [],
+  orders: [],
+  settings: { upiId: '', upiName: 'StudentFlow', upiQrUrl: '' }
 };
 
 const EXAMS = [
@@ -141,6 +144,15 @@ function initFirebase() {
       }
     });
 
+    db.ref("orders").on("value", s => {
+      const v = s.val();
+      data.orders = v ? Object.entries(v).map(([k, val]) => ({ _key: k, ...val })).sort((a,b) => (b.createdAt||0)-(a.createdAt||0)) : [];
+      if (activeTab === "orders" || activeTab === "dashboard") renderTab();
+    });
+    db.ref("content/settings").on("value", s => {
+      if (s.val()) data.settings = { ...data.settings, ...s.val() };
+      if (activeTab === "dashboard") renderTab();
+    });
     ["users", "groups"].forEach(node => {
       db.ref(node).on("value", s => {
         const v = s.val();
@@ -233,6 +245,15 @@ function renderTab() {
       </div>
 
       <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+        <h3 class="font-extrabold text-sm text-slate-900">💳 UPI QR Payment Settings</h3>
+        <form id="upi-settings-form" class="space-y-2">
+          <input id="upi-id" value="${data.settings.upiId || ''}" placeholder="UPI ID (દા.ત. yourname@okicici)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          <input id="upi-name" value="${data.settings.upiName || 'StudentFlow'}" placeholder="Payee Name" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          <input id="upi-qr" value="${data.settings.upiQrUrl || ''}" placeholder="Custom QR Image URL (optional)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          <button type="submit" class="w-full py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">UPI Settings સેવ કરો</button>
+        </form>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
         <h3 class="font-extrabold text-sm text-slate-900">🔐 Admin PIN બદલો</h3>
         <form id="change-pin-form" class="flex gap-2">
           <input id="new-pin-inp" type="password" inputmode="numeric" minlength="4" required placeholder="નવો PIN (4+ આંકડા)" class="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200" />
@@ -241,6 +262,17 @@ function renderTab() {
       </div>
     `;
     c.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.go)));
+    c.querySelector("#upi-settings-form").addEventListener("submit", e => {
+      e.preventDefault();
+      const s = {
+        upiId: c.querySelector("#upi-id").value.trim(),
+        upiName: c.querySelector("#upi-name").value.trim() || "StudentFlow",
+        upiQrUrl: c.querySelector("#upi-qr").value.trim()
+      };
+      if (db) {
+        db.ref("content/settings").set(s).then(() => toast("✅ UPI Settings સેવ થઈ ગયા!")).catch(() => toast("સેવ ન થયું", "err"));
+      }
+    });
     c.querySelector("#change-pin-form").addEventListener("submit", e => {
       e.preventDefault();
       const np = c.querySelector("#new-pin-inp").value.trim();
@@ -441,6 +473,47 @@ function renderTab() {
       });
       e.target.reset();
     });
+  } else if (activeTab === "orders") {
+    c.innerHTML = `
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h3 class="font-extrabold text-sm text-slate-900">💳 Payment Orders (${data.orders.length})</h3>
+        <div class="space-y-2.5">
+          ${data.orders.length ? data.orders.map(o => `
+            <div class="p-3 rounded-xl border ${o.status==='approved'?'border-emerald-200 bg-emerald-50/40':o.status==='rejected'?'border-red-200 bg-red-50/40':'border-amber-200 bg-amber-50/40'} space-y-2">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <strong>${o.itemTitle || o.itemId} — ₹${o.amount}</strong>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${o.status==='approved'?'bg-emerald-100 text-emerald-700':o.status==='rejected'?'bg-red-100 text-red-700':'bg-amber-100 text-amber-800'}">${o.status.toUpperCase()}</span>
+              </div>
+              <div class="text-[11px] text-slate-600">User: <strong>@${o.username}</strong> • નામ: ${o.payerName || '-'} • મો: ${o.phone || '-'}<br/>UTR: <strong class="text-indigo-700 select-all">${o.utr || '-'}</strong></div>
+              ${o.status === 'pending' ? `
+                <div class="flex gap-2">
+                  <button data-ord-act="approve" data-ord-id="${o.id}" type="button" class="flex-1 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold">✅ Approve</button>
+                  <button data-ord-act="reject" data-ord-id="${o.id}" type="button" class="px-4 py-2 rounded-lg bg-red-100 text-red-700 text-xs font-bold">❌ Reject</button>
+                </div>
+              ` : ''}
+            </div>
+          `).join("") : `<p class="text-xs text-slate-400 text-center py-4">હજી કોઈ પેમેન્ટ ઓર્ડર નથી</p>`}
+        </div>
+      </div>
+    `;
+    c.querySelectorAll("[data-ord-act]").forEach(b => b.addEventListener("click", () => {
+      const oid = b.dataset.ordId;
+      const act = b.dataset.ordAct;
+      const o = data.orders.find(x => x.id === oid);
+      if (!o || !db) return;
+      const newStatus = act === "approve" ? "approved" : "rejected";
+      db.ref("orders/" + oid + "/status").set(newStatus).then(() => {
+        if (act === "approve") {
+          const listKey = o.itemType === "course" ? "purchasedCourses" : "purchasedMaterials";
+          db.ref("users/" + o.username + "/" + listKey).once("value").then(snap => {
+            const arr = snap.val() ? (Array.isArray(snap.val()) ? snap.val() : Object.values(snap.val())) : [];
+            if (!arr.includes(o.itemId)) arr.push(o.itemId);
+            db.ref("users/" + o.username + "/" + listKey).set(arr);
+          });
+        }
+        toast(act === "approve" ? "✅ Order Approved & Unlocked!" : "❌ Order Rejected");
+      });
+    }));
   } else if (activeTab === "users") {
     c.innerHTML = `
       <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
