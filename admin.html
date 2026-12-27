@@ -103,6 +103,8 @@ let data = {
   pointCourses: [],
   materials: [],
   orders: [],
+  testResults: {},
+  selectedRankTestId: null,
   settings: { upiId: '', upiName: 'StudentFlow', upiQrUrl: '', adminPin: '', announcement: '', showAnnouncement: true, referralBonus: 50 }
 };
 
@@ -149,6 +151,10 @@ function initFirebase() {
       }
     });
 
+    db.ref("testResults").on("value", s => {
+      data.testResults = s.val() || {};
+      if (activeTab === "tests") renderTab();
+    });
     db.ref("orders").on("value", s => {
       const v = s.val();
       data.orders = v ? Object.entries(v).map(([k, val]) => ({ _key: k, ...val })).sort((a,b) => (b.createdAt||0)-(a.createdAt||0)) : [];
@@ -416,7 +422,52 @@ function renderTab() {
       if (!db) renderTab();
     });
   } else if (activeTab === "tests") {
+    const selId = data.selectedRankTestId;
+    const selTest = selId ? data.tests.find(t => (t._key || t.id) === selId || t.id === selId) : null;
+    const fmtSec = s => {
+      const n = Math.max(0, Number(s) || 0);
+      return Math.floor(n / 60) + "m " + String(n % 60).padStart(2, "0") + "s";
+    };
+    const rankPanelHtml = selTest ? (() => {
+      const tid = selTest.id || selTest._key;
+      const raw = (data.testResults && data.testResults[tid]) ? Object.values(data.testResults[tid]).filter(Boolean) : [];
+      const ranked = [...raw].sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0) || (Number(a.timeTakenSec) || 99999) - (Number(b.timeTakenSec) || 99999));
+      const isPub = selTest.rankingPublic !== false;
+      return `
+        <div class="bg-white rounded-2xl p-4 border-2 border-emerald-300 shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h3 class="font-extrabold text-sm text-emerald-900">🏆 ${selTest.title} — Ranking (${ranked.length})</h3>
+              <div class="text-[10px] font-bold ${isPub ? 'text-emerald-600' : 'text-amber-700'}">${isPub ? '🟢 Students માટે LIVE છે' : '🔒 Students માટે HIDDEN છે (Pending)'}</div>
+            </div>
+            <div class="flex gap-1.5 flex-wrap">
+              <button data-toggle-rank-pub="${tid}" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold ${isPub ? 'bg-amber-100 text-amber-800' : 'bg-emerald-600 text-white'}">${isPub ? '🔒 Hide કરો' : '📢 Declare / Live'}</button>
+              <button data-clear-rank="${tid}" type="button" class="px-2.5 py-1.5 rounded-lg bg-red-100 text-red-700 text-[11px] font-bold">🧹 Clear All</button>
+              <button id="close-rank-panel" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">✕</button>
+            </div>
+          </div>
+          <div class="space-y-1.5 max-h-80 overflow-y-auto">
+            ${ranked.length ? ranked.map((r, i) => `
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-7 text-center font-extrabold shrink-0">${i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : "#" + (i + 1)}</span>
+                  <div class="min-w-0">
+                    <div class="font-bold text-slate-900 truncate">${r.name || r.username} <span class="text-indigo-600">@${r.username}</span></div>
+                    <div class="text-[10px] text-slate-500 truncate">${r.taluka || ""}, ${(r.district || "").split(" ")[0]} • ✅${r.correct || 0} ❌${r.wrong || 0} ⚪${r.skipped || 0} • ⏱ ${fmtSec(r.timeTakenSec)}</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="font-extrabold text-emerald-700">${r.score}/${r.total}</span>
+                  <button data-del-res-test="${tid}" data-del-res-user="${r.username}" type="button" class="text-red-500 text-xs font-bold">🗑️</button>
+                </div>
+              </div>
+            `).join("") : `<p class="text-xs text-slate-400 text-center py-4">હજી કોઈ વિદ્યાર્થીએ આ ટેસ્ટ આપ્યો નથી.</p>`}
+          </div>
+        </div>`;
+    })() : "";
+
     c.innerHTML = `
+      ${rankPanelHtml}
       <form id="test-form" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
         <h3 class="font-extrabold text-sm text-slate-900">+ નવો MCQ Test / Full Mock Test</h3>
         <div class="grid grid-cols-2 gap-2">
@@ -438,16 +489,28 @@ function renderTab() {
             <option value="0.33">Neg: -0.33</option>
           </select>
         </div>
-        <textarea id="t-json" required rows="4" placeholder='પ્રશ્નો JSON: [{"q":"પ્રશ્ન?","options":["A","B","C","D"],"answer":0}]' class="w-full px-3 py-2 text-[11px] font-mono rounded-xl border border-slate-200"></textarea>
+        <label class="flex items-center gap-2 text-xs font-bold text-slate-700"><input id="t-rank-pub" type="checkbox" checked class="rounded" /> ટેસ્ટ Ranking તરત Students ને બતાવો (અનચેક કરશો તો Admin Declare કરે પછી દેખાશે)</label>
+        <textarea id="t-json" required rows="4" placeholder='પ્રશ્નો JSON: [{"q":"પ્રશ્ન?","options":["A","B","C","D"],"answer":0,"exp":"સમજૂતી"}]' class="w-full px-3 py-2 text-[11px] font-mono rounded-xl border border-slate-200"></textarea>
         <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs">ટેસ્ટ Firebase માં ઉમેરો</button>
       </form>
       <div class="space-y-2">
-        ${data.tests.map(t => `
-          <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-2">
-            <div class="text-xs"><strong>${t.title}</strong><div class="text-[11px] text-slate-500">${t.examId} • ${t.type} • ${(t.questions || []).length} Qs • +${t.pointsPerQ} Pts/Q</div></div>
-            <button data-del-node="tests" data-del-key="${t._key || t.id}" type="button" class="text-red-500 text-xs font-bold">🗑️</button>
-          </div>
-        `).join("")}
+        ${data.tests.map(t => {
+          const tid = t.id || t._key;
+          const cnt = (data.testResults && data.testResults[tid]) ? Object.keys(data.testResults[tid]).length : 0;
+          const isPub = t.rankingPublic !== false;
+          return `
+          <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-2 flex-wrap">
+            <div class="text-xs min-w-0">
+              <strong>${t.title}</strong>
+              <span class="ml-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold ${isPub ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${isPub ? 'LIVE' : 'HIDDEN'}</span>
+              <div class="text-[11px] text-slate-500">${t.examId} • ${t.type} • ${(t.questions || []).length} Qs • +${t.pointsPerQ} Pts/Q ${Number(t.negMark)>0?`• -${t.negMark} Neg`:''}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button data-open-rank="${tid}" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">🏆 Ranking (${cnt})</button>
+              <button data-del-node="tests" data-del-key="${t._key || t.id}" type="button" class="text-red-500 text-xs font-bold px-1">🗑️</button>
+            </div>
+          </div>`;
+        }).join("")}
       </div>
     `;
     c.querySelector("#test-form").addEventListener("submit", e => {
@@ -462,11 +525,52 @@ function renderTab() {
         durationMin: Number(c.querySelector("#t-dur").value) || 15,
         pointsPerQ: Number(c.querySelector("#t-pts").value) || 15,
         negMark: Number(c.querySelector("#t-neg").value) || 0,
+        rankingPublic: c.querySelector("#t-rank-pub").checked,
         questions: qs,
         createdAt: Date.now()
       });
       e.target.reset();
     });
+    c.querySelectorAll("[data-open-rank]").forEach(b => b.addEventListener("click", () => {
+      data.selectedRankTestId = b.dataset.openRank;
+      renderTab();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }));
+    c.querySelector("#close-rank-panel")?.addEventListener("click", () => {
+      data.selectedRankTestId = null;
+      renderTab();
+    });
+    c.querySelectorAll("[data-toggle-rank-pub]").forEach(b => b.addEventListener("click", () => {
+      const tid = b.dataset.toggleRankPub;
+      const tObj = data.tests.find(x => x.id === tid || x._key === tid);
+      if (!tObj) return;
+      const nextPub = !(tObj.rankingPublic !== false);
+      const tKey = tObj._key || tObj.id;
+      tObj.rankingPublic = nextPub;
+      if (db) {
+        db.ref("content/tests/" + tKey + "/rankingPublic").set(nextPub)
+          .then(() => toast(nextPub ? "📢 Ranking Students માટે LIVE થયું!" : "🔒 Ranking Hidden રાખ્યું!"))
+          .catch(() => toast("અપડેટ ન થયું", "err"));
+      }
+      renderTab();
+    }));
+    c.querySelectorAll("[data-del-res-test]").forEach(b => b.addEventListener("click", () => {
+      const tid = b.dataset.delResTest;
+      const un = b.dataset.delResUser;
+      if (db) {
+        db.ref("testResults/" + tid + "/" + un).remove()
+          .then(() => toast(`🗑️ @${un} નું પરિણામ હટાવાયું!`))
+          .catch(() => toast("હટાવી શકાયું નહીં", "err"));
+      }
+    }));
+    c.querySelectorAll("[data-clear-rank]").forEach(b => b.addEventListener("click", () => {
+      const tid = b.dataset.clearRank;
+      if (db) {
+        db.ref("testResults/" + tid).remove()
+          .then(() => toast("🧹 આ ટેસ્ટના બધા પરિણામો ક્લિયર થયા!"))
+          .catch(() => toast("ક્લિયર ન થયું", "err"));
+      }
+    }));
   } else if (activeTab === "exams") {
     c.innerHTML = `
       <form id="exam-box-form" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">

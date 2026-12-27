@@ -296,6 +296,7 @@ let state = {
   pointCourses: [],
   materials: [],
   orders: [],
+  testResults: {},
   settings: { upiId: "", upiName: "StudentFlow", upiQrUrl: "", announcement: "", showAnnouncement: true, referralBonus: 50 },
   activeTab: "home",
   sliderIdx: 0,
@@ -432,6 +433,10 @@ function initFirebase() {
       if (state.currentUser && state.activeTab === "home" && !state.selectedExamId && document.getElementById("modal-overlay").classList.contains("hidden")) {
         renderHome();
       }
+    });
+
+    fbDb.ref("testResults").on("value", snap => {
+      state.testResults = snap.val() || {};
     });
 
     fbDb.ref("orders").on("value", snap => {
@@ -797,9 +802,10 @@ function openExamDetail(examId) {
               <h4 class="font-bold text-sm text-slate-900 mt-2">${t.title}</h4>
               <p class="text-xs text-slate-500 mt-1">${(t.questions||[]).length} પ્રશ્નો • ⏱ ${t.durationMin || 15} મિનિટ ${Number(t.negMark)>0?`• <span class="text-rose-600 font-bold">-${t.negMark} Neg</span>`:""} • <span class="text-amber-600 font-bold">+${t.pointsPerQ} Pts/Q</span></p>
             </div>
-            <div class="flex gap-2">
+            <div class="flex gap-1.5 flex-wrap">
               <button data-start-test="${t.id}" type="button" class="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">ટેસ્ટ શરૂ કરો</button>
-              <button data-challenge-test="${t.id}" type="button" class="px-3 py-2.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">⚔️ Challenge</button>
+              <button data-rank-test="${t.id}" type="button" class="px-3 py-2.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">🏆 Rank</button>
+              <button data-challenge-test="${t.id}" type="button" class="px-3 py-2.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">⚔️</button>
             </div>
           </div>
         `).join("")}
@@ -816,8 +822,55 @@ function openExamDetail(examId) {
   `;
   view.querySelector("#back-to-home").addEventListener("click", () => { state.selectedExamId = null; view.classList.add("hidden"); document.getElementById("tab-home").classList.remove("hidden"); renderHome(); });
   view.querySelectorAll("[data-start-test]").forEach(b => b.addEventListener("click", () => launchTestModal(b.dataset.startTest, null)));
+  view.querySelectorAll("[data-rank-test]").forEach(b => b.addEventListener("click", () => openTestRankingModal(b.dataset.rankTest)));
   view.querySelectorAll("[data-challenge-test]").forEach(b => b.addEventListener("click", () => postGroupChallenge(b.dataset.challengeTest)));
   if (window.lucide) lucide.createIcons();
+}
+
+function openTestRankingModal(testId) {
+  const t = state.tests.find(x => x.id === testId);
+  const u = getCurrentUser();
+  if (!t) return;
+  if (t.rankingPublic === false) {
+    openModal("🏆 " + t.title + " — Ranking", `
+      <div class="text-center py-6 space-y-2">
+        <div class="text-3xl">⏳</div>
+        <div class="font-extrabold text-sm text-slate-800">Result Pending</div>
+        <p class="text-xs text-slate-500">આ ટેસ્ટનું રેન્કિંગ Admin દ્વારા જાહેર કર્યા પછી અહીં દેખાશે.</p>
+      </div>
+    `);
+    return;
+  }
+  const raw = (state.testResults && state.testResults[testId]) ? Object.values(state.testResults[testId]).filter(Boolean) : [];
+  const ranked = [...raw].sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0) || (Number(a.timeTakenSec) || 99999) - (Number(b.timeTakenSec) || 99999));
+  const fmtSec = s => {
+    const n = Math.max(0, Number(s) || 0);
+    return Math.floor(n / 60) + "m " + String(n % 60).padStart(2, "0") + "s";
+  };
+  const html = ranked.length ? `
+    <div class="space-y-2">
+      <div class="text-[11px] font-bold text-slate-500 flex justify-between">
+        <span>કુલ વિદ્યાર્થીઓ: ${ranked.length}</span>
+        <span>Score ↓ • સમય ↑</span>
+      </div>
+      ${ranked.map((r, i) => `
+        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border ${u && r.username === u.username ? "bg-indigo-50 border-indigo-300" : "bg-slate-50 border-slate-100"}">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-7 text-center text-xs font-extrabold shrink-0">${i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : "#" + (i + 1)}</span>
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-slate-900 truncate">${r.name || r.username} ${u && r.username === u.username ? '<span class="text-[9px] text-indigo-600">(તમે)</span>' : ''}</div>
+              <div class="text-[10px] text-slate-500 truncate">@${r.username} • ${r.taluka || ""} • ⏱ ${fmtSec(r.timeTakenSec)}</div>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-xs font-extrabold text-emerald-700">${r.score}/${r.total}</div>
+            <div class="text-[9px] text-slate-500">✅${r.correct || 0} ❌${r.wrong || 0}</div>
+          </div>
+        </div>
+      `).join("")}
+    </div>
+  ` : `<p class="text-xs text-slate-500 text-center py-6">હજી કોઈ વિદ્યાર્થીએ આ ટેસ્ટ આપ્યો નથી.</p>`;
+  openModal("🏆 " + t.title + " — Ranking", html);
 }
 
 let activeTestTimer = null;
@@ -827,7 +880,8 @@ function launchTestModal(testId, chCtx) {
   if (!t || !u || !(t.questions || []).length) return;
   if (activeTestTimer) { clearInterval(activeTestTimer); activeTestTimer = null; }
   let idx = 0; let answers = {}; let submitted = false;
-  let timeLeft = Math.max(60, (Number(t.durationMin) || 15) * 60);
+  const totalDurationSec = Math.max(60, (Number(t.durationMin) || 15) * 60);
+  let timeLeft = totalDurationSec;
   const negMark = Number(t.negMark) || 0;
   const exName = ((state.exams.length ? state.exams : EXAMS).find(x => x.id === t.examId) || {}).name || t.examId || "Mock Test";
 
@@ -852,6 +906,23 @@ function launchTestModal(testId, chCtx) {
     const earned = Math.max(0, Math.round(rawNet * (Number(t.pointsPerQ) || 10)));
     u.points = (u.points || 0) + earned;
     saveUser(u);
+    const timeTakenSec = Math.max(1, totalDurationSec - Math.max(0, timeLeft));
+    const resEntry = {
+      username: u.username, name: u.name || u.username,
+      district: u.district || "", taluka: u.taluka || "",
+      score: Number(netStr), total: t.questions.length,
+      correct, wrong, skipped, timeTakenSec, points: earned, submittedAt: Date.now()
+    };
+    if (!state.testResults) state.testResults = {};
+    if (!state.testResults[t.id]) state.testResults[t.id] = {};
+    const prevRes = state.testResults[t.id][u.username];
+    const shouldSaveRes = !prevRes || resEntry.score > (Number(prevRes.score) || 0) || (resEntry.score === (Number(prevRes.score) || 0) && resEntry.timeTakenSec < (Number(prevRes.timeTakenSec) || 99999));
+    if (shouldSaveRes) {
+      state.testResults[t.id][u.username] = resEntry;
+      if (fbDb) fbDb.ref("testResults/" + t.id + "/" + u.username).set(resEntry).catch(() => {});
+    }
+    const allResList = Object.values(state.testResults[t.id]).filter(Boolean).sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0) || (Number(a.timeTakenSec) || 99999) - (Number(b.timeTakenSec) || 99999));
+    const myRank = allResList.findIndex(r => r.username === u.username) + 1;
     if (chCtx) {
       const grp = state.groups.find(g => g.id === chCtx.groupId);
       const ch = grp?.challenges.find(c => c.id === chCtx.challengeId);
@@ -895,13 +966,15 @@ function launchTestModal(testId, chCtx) {
           <div class="p-2 rounded-xl bg-slate-100 text-slate-600 font-bold">⚪ ${skipped}<div class="text-[10px] font-medium">Skip</div></div>
         </div>
         ${negMark > 0 ? `<p class="text-[11px] text-rose-600 font-semibold">નેગેટિવ માર્કિંગ: -${negMark} પ્રતિ ખોટો જવાબ</p>` : ''}
-        <p class="font-bold text-amber-600 text-sm">⭐ +${earned} Points ઉમેરાયા</p>
+        <p class="font-bold text-amber-600 text-sm">⭐ +${earned} Points ઉમેરાયા ${t.rankingPublic !== false && myRank > 0 ? `• <span class="text-indigo-700">Rank #${myRank}/${allResList.length}</span>` : ""}</p>
         <div class="flex flex-col gap-2">
+          <button id="rd-rank" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">🏆 લાઈવ Test Ranking જુઓ</button>
           <button id="rd-review" type="button" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">📘 Answer Key &amp; સમજૂતી જુઓ</button>
           <button id="rd-ok" type="button" class="w-full py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold">ઠીક છે</button>
         </div>
       </div>
     `, b => {
+      b.querySelector("#rd-rank")?.addEventListener("click", () => openTestRankingModal(t.id));
       b.querySelector("#rd-review").addEventListener("click", showAnswerKey);
       b.querySelector("#rd-ok").addEventListener("click", () => { closeModal(); if (state.activeTab === "profile") renderProfile(); });
     });
