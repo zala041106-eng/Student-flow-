@@ -473,15 +473,24 @@ function renderTab() {
       <form id="test-form" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
         <h3 class="font-extrabold text-sm text-slate-900">+ નવો MCQ Test / Edit Mock Test</h3>
         <input id="t-id" type="hidden" value="" />
-        <div class="grid grid-cols-2 gap-2">
-          <select id="t-exam" class="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-bold">
-            ${(data.exams.length ? data.exams : EXAMS).map(ex => `<option value="${ex.id}">${ex.name}</option>`).join("")}
-          </select>
-          <select id="t-type" class="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-bold">
-            <option value="MCQ Test">MCQ Test</option>
-            <option value="Full Mock Test">Full Mock Test</option>
-          </select>
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold text-slate-600">પરીક્ષા / કોર્સ પસંદ કરો (1 થી વધુ સિલેક્ટ કરી શકો છો):</span>
+            <button id="t-exam-all" type="button" class="text-[10px] font-bold text-indigo-600 underline">Select All</button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 bg-slate-50 p-2 rounded-xl border border-slate-200">
+            ${(data.exams.length ? data.exams : EXAMS).map(ex => `
+              <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 bg-white px-2 py-1.5 rounded-lg border border-slate-200 cursor-pointer">
+                <input type="checkbox" name="t-exams" value="${ex.id}" class="rounded text-indigo-600" />
+                <span class="truncate">${ex.name}</span>
+              </label>
+            `).join("")}
+          </div>
         </div>
+        <select id="t-type" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-bold">
+          <option value="MCQ Test">MCQ Test</option>
+          <option value="Full Mock Test">Full Mock Test</option>
+        </select>
         <input id="t-title" required placeholder="ટેસ્ટનું નામ (દા.ત. TET-2 Maths Set 2)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
         <div class="grid grid-cols-3 gap-2">
           <input id="t-dur" type="number" required value="15" placeholder="સમય (મિનિટ)" class="px-3 py-2 text-xs rounded-xl border border-slate-200" />
@@ -510,7 +519,7 @@ function renderTab() {
             <div class="text-xs min-w-0">
               <strong>${t.title}</strong>
               <span class="ml-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold ${isPub ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${isPub ? 'LIVE' : 'HIDDEN'}</span>
-              <div class="text-[11px] text-slate-500">${t.examId} • ${t.type} • ${(t.questions || []).length} Qs • +${t.pointsPerQ} Pts/Q ${Number(t.negMark)>0?`• -${t.negMark} Neg`:''}</div>
+              <div class="text-[11px] text-slate-500">${(Array.isArray(t.examIds) && t.examIds.length ? t.examIds : [t.examId]).join(", ")} • ${t.type} • ${(t.questions || []).length} Qs • +${t.pointsPerQ} Pts/Q ${Number(t.negMark)>0?`• -${t.negMark} Neg`:''}</div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button data-open-rank="${tid}" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">🏆 Ranking (${cnt})</button>
@@ -526,10 +535,13 @@ function renderTab() {
       let qs = [];
       try { qs = JSON.parse(c.querySelector("#t-json").value.trim()); }
       catch (err) { toast("JSON ફોર્મેટ ખોટું છે!", "err"); return; }
+      const selExams = Array.from(c.querySelectorAll('input[name="t-exams"]:checked')).map(el => el.value);
+      if (!selExams.length) { toast("ઓછામાં ઓછી 1 પરીક્ષા / કોર્સ પસંદ કરો!", "err"); return; }
       const editId = c.querySelector("#t-id").value.trim();
       saveNode("tests", {
         id: editId || undefined,
-        examId: c.querySelector("#t-exam").value,
+        examId: selExams[0],
+        examIds: selExams,
         type: c.querySelector("#t-type").value,
         title: c.querySelector("#t-title").value.trim(),
         durationMin: Number(c.querySelector("#t-dur").value) || 15,
@@ -541,6 +553,11 @@ function renderTab() {
       });
       c.querySelector("#t-id").value = "";
       e.target.reset();
+    });
+    c.querySelector("#t-exam-all")?.addEventListener("click", () => {
+      const cbs = Array.from(c.querySelectorAll('input[name="t-exams"]'));
+      const allChecked = cbs.every(cb => cb.checked);
+      cbs.forEach(cb => { cb.checked = !allChecked; });
     });
     c.querySelector("#t-file")?.addEventListener("change", e => {
       const f = e.target.files[0];
@@ -574,7 +591,8 @@ function renderTab() {
       const tObj = data.tests.find(x => x.id === tid || x._key === tid);
       if (!tObj) return;
       c.querySelector("#t-id").value = tObj.id || tObj._key;
-      c.querySelector("#t-exam").value = tObj.examId || "tet";
+      const exList = Array.isArray(tObj.examIds) && tObj.examIds.length ? tObj.examIds : (tObj.examId ? [tObj.examId] : []);
+      c.querySelectorAll('input[name="t-exams"]').forEach(cb => { cb.checked = exList.includes(cb.value); });
       c.querySelector("#t-type").value = tObj.type || "MCQ Test";
       c.querySelector("#t-title").value = tObj.title || "";
       c.querySelector("#t-dur").value = tObj.durationMin || 15;
@@ -802,13 +820,17 @@ function renderTab() {
         </div>
         <input id="mt-url" placeholder="PDF / Drive લિંક (optional)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
         <input id="mt-desc" required placeholder="ટૂંકી વિગત" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        <label class="flex items-center gap-2 text-xs font-bold text-slate-700"><input id="mt-dl" type="checkbox" class="rounded" /> Download Enable રાખો (અનચેક = View Only)</label>
         <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs">Material ઉમેરો</button>
       </form>
       <div class="space-y-2">
         ${data.materials.map(m => `
           <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-2">
-            <div class="text-xs"><strong>${m.title}</strong> — ${m.free ? "FREE" : "₹" + m.price}</div>
-            <button data-del-node="materials" data-del-key="${m._key || m.id}" type="button" class="text-red-500 text-xs font-bold">🗑️</button>
+            <div class="text-xs min-w-0"><strong>${m.title}</strong> — ${m.free ? "FREE" : "₹" + m.price} <span class="ml-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold ${m.allowDownload ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${m.allowDownload ? 'DOWNLOAD ON' : 'VIEW ONLY'}</span></div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button data-toggle-mat-dl="${m._key || m.id}" type="button" class="px-2 py-1 rounded-lg text-[10px] font-bold ${m.allowDownload ? 'bg-amber-100 text-amber-800' : 'bg-emerald-600 text-white'}">${m.allowDownload ? '🔒 Lock' : '⬇ Enable'}</button>
+              <button data-del-node="materials" data-del-key="${m._key || m.id}" type="button" class="text-red-500 text-xs font-bold">🗑️</button>
+            </div>
           </div>
         `).join("")}
       </div>
@@ -823,10 +845,24 @@ function renderTab() {
         price: pr,
         free: pr === 0,
         url: c.querySelector("#mt-url").value.trim(),
-        desc: c.querySelector("#mt-desc").value.trim()
+        desc: c.querySelector("#mt-desc").value.trim(),
+        allowDownload: c.querySelector("#mt-dl").checked
       });
       e.target.reset();
     });
+    c.querySelectorAll("[data-toggle-mat-dl]").forEach(b => b.addEventListener("click", () => {
+      const mk = b.dataset.toggleMatDl;
+      const mObj = data.materials.find(x => (x._key || x.id) === mk || x.id === mk);
+      if (!mObj) return;
+      const nextVal = !Boolean(mObj.allowDownload);
+      mObj.allowDownload = nextVal;
+      if (db) {
+        db.ref("content/materials/" + mk + "/allowDownload").set(nextVal)
+          .then(() => toast(nextVal ? "⬇ Download ENABLE થયું!" : "🔒 View Only LOCK થયું!"))
+          .catch(() => toast("અપડેટ ન થયું", "err"));
+      }
+      renderTab();
+    }));
   } else if (activeTab === "orders") {
     c.innerHTML = `
       <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">

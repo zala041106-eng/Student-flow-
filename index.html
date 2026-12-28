@@ -493,7 +493,7 @@ function toPdfEmbedUrl(rawUrl) {
   if (/\.pdf(\?|$)/i.test(u)) return "https://docs.google.com/gview?embedded=true&url=" + encodeURIComponent(u);
   return u;
 }
-function openPdfViewer(title, rawUrl) {
+function openPdfViewer(title, rawUrl, allowDownload = false) {
   const embed = toPdfEmbedUrl(rawUrl);
   if (!embed) return;
   const ov = document.getElementById("pdf-viewer-overlay");
@@ -506,6 +506,26 @@ function openPdfViewer(title, rawUrl) {
     const cu = getCurrentUser();
     const label = `@${cu ? cu.username : "StudentFlow"} • © StudentFlow`;
     wm.innerHTML = Array.from({ length: 6 }, () => `<div class="-rotate-[28deg] text-white text-lg font-extrabold tracking-wider whitespace-nowrap">${label}</div>`).join("");
+  }
+  const topShield = document.getElementById("pdf-top-shield");
+  const botShield = document.getElementById("pdf-bot-shield");
+  const modeBadge = document.getElementById("pdf-mode-badge");
+  const dlBtn = document.getElementById("pdf-dl-btn");
+  const footerText = ov.querySelector(".bg-slate-900.text-slate-400");
+  if (allowDownload) {
+    if (topShield) topShield.classList.add("hidden");
+    if (botShield) botShield.classList.add("hidden");
+    if (modeBadge) modeBadge.classList.add("hidden");
+    if (dlBtn) { dlBtn.href = rawUrl; dlBtn.classList.remove("hidden"); }
+    frm.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-downloads allow-popups-to-escape-sandbox");
+    if (footerText) footerText.textContent = "© StudentFlow • Download Enabled";
+  } else {
+    if (topShield) topShield.classList.remove("hidden");
+    if (botShield) botShield.classList.remove("hidden");
+    if (modeBadge) modeBadge.classList.remove("hidden");
+    if (dlBtn) dlBtn.classList.add("hidden");
+    frm.setAttribute("sandbox", "allow-scripts allow-same-origin");
+    if (footerText) footerText.textContent = "© StudentFlow • સુરક્ષિત View-Only મોડ (સ્ક્રોલ અપ / ડાઉન)";
   }
   frm.src = embed;
   ov.classList.remove("hidden");
@@ -868,7 +888,11 @@ function openExamDetail(examId) {
   const view = document.getElementById("view-exam-detail");
   view.classList.remove("hidden");
   const _exList = state.exams.length ? state.exams : EXAMS; const ex = _exList.find(x => x.id === examId) || _exList[0];
-  const tests = state.tests.filter(t => t.examId === examId);
+  const tests = state.tests.filter(t => {
+    const ids = asArr(t.examIds);
+    if (ids.length) return ids.includes(examId);
+    return t.examId === examId;
+  });
 
   view.innerHTML = `
     <div class="flex items-center gap-3">
@@ -1271,7 +1295,7 @@ function renderCourses() {
   el.querySelectorAll("[data-open-pc]").forEach(b => b.addEventListener("click", () => {
     const pc = state.pointCourses.find(x => x.id === b.dataset.openPc);
     if (!pc) return;
-    if (pc.url) openPdfViewer(pc.title, pc.url);
+    if (pc.url) openPdfViewer(pc.title, pc.url, Boolean(pc.allowDownload));
     else openModal(pc.title, `<div class="text-center space-y-2"><p class="text-xs text-slate-600">${pc.desc || ""}</p><p class="text-[10px] text-slate-400 pt-2">© StudentFlow</p></div>`);
   }));
 }
@@ -1320,7 +1344,7 @@ function renderMaterial() {
   el.querySelectorAll("[data-open-mat]").forEach(b => b.addEventListener("click", () => {
     const m = state.materials.find(x => x.id === b.dataset.openMat);
     if (!m) return;
-    if (m.url) openPdfViewer(m.title, m.url);
+    if (m.url) openPdfViewer(m.title, m.url, Boolean(m.allowDownload));
     else openModal(m.title, `<div class="text-center space-y-2"><p class="text-xs text-slate-600">${m.desc || ""}</p><div class="text-[10px] text-slate-400 pt-2">© StudentFlow</div></div>`);
   }));
   el.querySelectorAll("[data-buy-mat]").forEach(b => b.addEventListener("click", () => {
@@ -1992,13 +2016,14 @@ document.addEventListener("DOMContentLoaded", () => {
   <div class="bg-slate-900 text-white px-3 py-2.5 flex items-center justify-between gap-2 border-b border-white/10 shrink-0">
     <button id="pdf-close-btn" type="button" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold shrink-0">← પાછા</button>
     <div id="pdf-viewer-title" class="text-xs font-extrabold truncate flex-1 text-center">PDF Viewer</div>
-    <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[10px] font-bold shrink-0">🔒 View Only</span>
+    <span id="pdf-mode-badge" class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[10px] font-bold shrink-0">🔒 View Only</span>
+    <a id="pdf-dl-btn" href="#" target="_blank" rel="noopener" class="hidden px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-extrabold shrink-0">⬇ Download</a>
   </div>
   <div class="relative flex-1 bg-slate-800 overflow-hidden">
     <!-- Invisible transparent shield blocking Drive top toolbar (pop-out / download / open buttons) -->
-    <div id="pdf-top-shield" oncontextmenu="return false" class="absolute top-0 left-0 right-0 h-[62px] z-20 bg-transparent"></div>
+    <div id="pdf-top-shield" oncontextmenu="return false" class="absolute top-0 left-0 right-0 h-[76px] z-20 bg-transparent"></div>
     <!-- Subtle bottom-right shield over Drive zoom/menu float button if any -->
-    <div oncontextmenu="return false" class="absolute bottom-0 right-0 w-16 h-16 z-20 bg-transparent"></div>
+    <div id="pdf-bot-shield" oncontextmenu="return false" class="absolute bottom-0 right-0 w-16 h-16 z-20 bg-transparent"></div>
     <iframe id="pdf-viewer-frame"
       src="about:blank"
       class="w-full h-full border-0 bg-slate-800"
