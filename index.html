@@ -922,7 +922,7 @@ function openYtViewer(title, rawUrl, isLive) {
   if (ttl) ttl.textContent = title || "Video";
   if (liveBadge) liveBadge.classList.toggle("hidden", !isLive);
   if (ext) ext.href = rawUrl || ("https://www.youtube.com/watch?v=" + vid);
-  frm.src = "https://www.youtube.com/embed/" + vid + "?autoplay=1&rel=0&playsinline=1";
+  frm.src = "https://www.youtube-nocookie.com/embed/" + vid + "?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1";
   ov.classList.remove("hidden");
   document.body.style.overflow = "hidden";
 }
@@ -2523,13 +2523,15 @@ document.addEventListener("DOMContentLoaded", () => {
       <span id="yt-viewer-title" class="text-white text-xs font-bold truncate">Video</span>
     </div>
     <div class="flex items-center gap-1.5 shrink-0">
-      <button id="yt-viewer-rotate" type="button" class="px-2.5 py-1.5 rounded-xl bg-indigo-600 text-white text-[11px] font-bold">🔄 Rotate</button>
-      <a id="yt-viewer-ext" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold">YouTube ↗</a>
+      <button id="yt-viewer-rotate" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-[11px] font-bold">🔄 Rotate</button>
     </div>
   </div>
   <div id="yt-viewer-stage" class="flex-1 flex items-center justify-center p-2 sm:p-6">
-    <div id="yt-viewer-box" class="w-full max-w-4xl aspect-video bg-black rounded-2xl overflow-hidden shadow-2xl border border-slate-800 relative">
-      <iframe id="yt-viewer-frame" class="w-full h-full border-0" src="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <div id="yt-viewer-box" class="w-full max-w-4xl aspect-video bg-black rounded-2xl overflow-hidden shadow-2xl border border-slate-800 relative" oncontextmenu="return false">
+      <iframe id="yt-viewer-frame" class="w-full h-full border-0" src="" sandbox="allow-scripts allow-same-origin allow-presentation" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      <!-- Transparent shields blocking title/channel/share/YouTube-logo redirects -->
+      <div class="absolute top-0 left-0 right-0 h-[56px] z-10" style="background:transparent;" title="In-App Safe Player"></div>
+      <div class="absolute bottom-0 right-0 w-[132px] h-[44px] z-10" style="background:transparent;" title="In-App Safe Player"></div>
     </div>
   </div>
   <button id="yt-unrotate-fab" type="button" class="hidden fixed top-3 right-3 z-[99] px-3 py-1.5 rounded-full bg-black/75 text-white text-xs font-extrabold border border-white/30 backdrop-blur items-center gap-1 shadow-lg">🔄 સીધું કરો</button>
