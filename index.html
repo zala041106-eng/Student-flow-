@@ -325,6 +325,7 @@ let state = {
   activeCourseId: null,
   activeCourseKind: "course",
   courseDetailFilter: "all",
+  courseFolderPath: [],
   materialFilter: "All",
   lbFilter: "all",
   activeGroupId: null
@@ -1421,81 +1422,111 @@ function getCourseStats(course) {
   return countFolderStats(getCourseFoldersArr(course));
 }
 
-function renderFolderAccordionHtml(folders, flt, isUnlocked, depth, pathPrefix) {
-  const borderColors = ["border-indigo-200", "border-teal-200", "border-amber-200", "border-rose-200"];
-  const iconBgs = ["bg-indigo-50 text-indigo-600", "bg-teal-50 text-teal-600", "bg-amber-50 text-amber-600", "bg-rose-50 text-rose-600"];
-  const bc = borderColors[depth % borderColors.length];
-  const ib = iconBgs[depth % iconBgs.length];
+function getFolderAtPath(rootFolders, pathArr) {
+  let list = rootFolders || [];
+  let current = null;
+  const crumbs = [];
+  for (let i = 0; i < (pathArr || []).length; i++) {
+    const fIdx = Number(pathArr[i]);
+    if (!list[fIdx]) break;
+    current = list[fIdx];
+    crumbs.push({ name: current.name || "Folder", path: pathArr.slice(0, i + 1) });
+    list = current.subfolders || [];
+  }
+  return { current, folders: list, items: current ? (current.items || []) : [], crumbs };
+}
 
-  return (folders || []).map((f, fIdx) => {
-    const fPath = pathPrefix ? `${pathPrefix}.${fIdx}` : `${fIdx}`;
+function renderFolderItemButton(it, pathKey, isUnlocked) {
+  const canOpen = isUnlocked || Boolean(it.isFree);
+  const isLive = it.type === "live" || it.isLive;
+  const icon = it.type === "pdf" ? "📄" : (it.type === "test" ? "📝" : (isLive ? "🔴" : "🎥"));
+  let subLabel = it.type === "pdf" ? "PDF નોટ્સ" : (it.type === "test" ? "Mock Test" : (isLive ? "YouTube Live ક્લાસ" : "YouTube વિડીયો"));
+  if (it.type === "test") {
+    const matched = state.tests.find(x => String(x.id||"").trim() === String(it.testId||"").trim() || String(x._key||"").trim() === String(it.testId||"").trim() || String(x.title||"").trim().toLowerCase() === String(it.title||"").trim().toLowerCase());
+    if (matched) subLabel = `${asArr(matched.questions).length} પ્રશ્નો • ${matched.durationMin || 15} મિનિટ`;
+  }
+  const badge = !canOpen
+    ? `<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">🔒 Locked</span>`
+    : (it.isFree && !isUnlocked
+      ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">🆓 Free</span>`
+      : (isLive
+        ? `<span class="px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold animate-pulse">LIVE</span>`
+        : (it.type === "pdf" ? `<span class="px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[10px] font-bold">${it.allowDownload ? "⬇ PDF" : "🔒 View Only"}</span>` : `<span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold">${it.type === "test" ? "શરૂ કરો" : "ખોલો"}</span>`)));
+
+  return `
+    <button type="button" data-cd-open="${pathKey}" data-cd-can="${canOpen ? "1" : "0"}" data-cd-type="${it.type || "pdf"}" data-cd-url="${(it.url || "").replace(/"/g, "&quot;")}" data-cd-title="${(it.title || "Item").replace(/"/g, "&quot;")}" data-cd-live="${isLive ? "1" : "0"}" data-cd-dl="${it.allowDownload ? "1" : "0"}" data-cd-test="${(it.testId || "").replace(/"/g, "&quot;")}" data-cd-test-title="${(it.testTitle || it.title || "").replace(/"/g, "&quot;")}" class="w-full text-left p-3 rounded-2xl border ${canOpen ? "bg-white border-slate-200 hover:border-indigo-300 shadow-sm" : "bg-slate-50 border-slate-200/80"} flex items-center justify-between gap-2.5 transition">
+      <div class="min-w-0 flex items-center gap-3 flex-1">
+        <div class="w-10 h-10 rounded-xl ${canOpen ? (isLive ? "bg-rose-50 text-rose-600" : "bg-indigo-50 text-indigo-600") : "bg-slate-200 text-slate-500"} flex items-center justify-center text-base shrink-0">${canOpen ? icon : "🔒"}</div>
+        <div class="min-w-0 flex-1">
+          <div class="font-bold text-xs text-slate-900 truncate">${it.title || "Untitled"}</div>
+          <div class="text-[10px] text-slate-500 mt-0.5">${subLabel}${it.note ? ` • ${it.note}` : ""}</div>
+        </div>
+      </div>
+      <div class="shrink-0">${badge}</div>
+    </button>
+  `;
+}
+
+function renderDrillDownHtml(rootFolders, pathArr, flt, isUnlocked, courseTitle) {
+  const { current, folders, items, crumbs } = getFolderAtPath(rootFolders, pathArr);
+
+  // Breadcrumb bar (🏠 Course > All > Vigyan > New > Test)
+  const crumbBar = `
+    <div class="bg-white rounded-2xl px-3 py-2.5 border border-slate-200 shadow-sm flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px] font-bold">
+      <button type="button" data-cd-crumb="" class="shrink-0 px-2 py-1 rounded-lg ${crumbs.length ? "text-indigo-600 bg-indigo-50 hover:bg-indigo-100" : "text-slate-900 bg-slate-100"}">🏠 ${courseTitle || "Course"}</button>
+      ${crumbs.map((cr, ci) => {
+        const isLast = ci === crumbs.length - 1;
+        return `
+          <span class="text-slate-400 shrink-0">›</span>
+          <button type="button" data-cd-crumb="${cr.path.join(".")}" class="shrink-0 px-2 py-1 rounded-lg ${isLast ? "text-slate-900 bg-slate-100 font-extrabold" : "text-indigo-600 bg-indigo-50 hover:bg-indigo-100"}">${cr.name}</button>
+        `;
+      }).join("")}
+    </div>
+  `;
+
+  const visibleFolders = (folders || []).map((f, fIdx) => {
     const fs = countFolderStats([f]);
-    const items = (f.items || []).filter(it => {
-      if (flt === "all") return true;
-      if (flt === "video") return it.type === "video" || it.type === "live";
-      return it.type === flt;
-    });
-    const subHtml = renderFolderAccordionHtml(f.subfolders || [], flt, isUnlocked, depth + 1, fPath);
-    if (flt !== "all" && !items.length && !subHtml.trim()) return "";
-
-    const summaryTxt = [
-      f.subfolders && f.subfolders.length ? `${f.subfolders.length} સબ-ફોલ્ડર` : "",
+    if (flt === "video" && fs.videos === 0) return "";
+    if (flt === "pdf" && fs.pdfs === 0) return "";
+    if (flt === "test" && fs.tests === 0) return "";
+    const subTxt = [
+      (f.subfolders || []).length ? `${f.subfolders.length} સબ-ફોલ્ડર` : "",
       fs.videos ? `${fs.videos} વિડીયો` : "",
       fs.pdfs ? `${fs.pdfs} PDF` : "",
       fs.tests ? `${fs.tests} ટેસ્ટ` : ""
     ].filter(Boolean).join(" • ") || "ખાલી ફોલ્ડર";
-
-    const itemsHtml = items.map((it, iIdx) => {
-      const canOpen = isUnlocked || Boolean(it.isFree);
-      const isLive = it.type === "live" || it.isLive;
-      const icon = it.type === "pdf" ? "📄" : (it.type === "test" ? "📝" : (isLive ? "🔴" : "🎥"));
-      let subLabel = it.type === "pdf" ? "PDF નોટ્સ" : (it.type === "test" ? "Mock Test" : (isLive ? "YouTube Live ક્લાસ" : "YouTube વિડીયો"));
-      if (it.type === "test") {
-        const matched = state.tests.find(x => String(x.id||"").trim() === String(it.testId||"").trim() || String(x._key||"").trim() === String(it.testId||"").trim() || String(x.title||"").trim().toLowerCase() === String(it.title||"").trim().toLowerCase());
-        if (matched) subLabel = `${asArr(matched.questions).length} પ્રશ્નો • ${matched.durationMin || 15} મિનિટ`;
-      }
-      const badge = !canOpen
-        ? `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">🔒 Locked</span>`
-        : (it.isFree && !isUnlocked
-          ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">🆓 Free</span>`
-          : (isLive
-            ? `<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold animate-pulse">LIVE</span>`
-            : (it.type === "pdf" ? `<span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[10px] font-bold">${it.allowDownload ? "⬇ PDF" : "🔒 View Only"}</span>` : `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold">${it.type === "test" ? "શરૂ કરો" : "ખોલો"}</span>`)));
-
-      return `
-        <button type="button" data-cd-open="${fPath}:${iIdx}" data-cd-can="${canOpen ? "1" : "0"}" data-cd-type="${it.type || "pdf"}" data-cd-url="${(it.url || "").replace(/"/g, "&quot;")}" data-cd-title="${(it.title || "Item").replace(/"/g, "&quot;")}" data-cd-live="${isLive ? "1" : "0"}" data-cd-dl="${it.allowDownload ? "1" : "0"}" data-cd-test="${(it.testId || "").replace(/"/g, "&quot;")}" data-cd-test-title="${(it.testTitle || it.title || "").replace(/"/g, "&quot;")}" class="w-full text-left p-2.5 rounded-xl border ${canOpen ? "bg-white border-slate-200 hover:border-indigo-300" : "bg-slate-50 border-slate-200/80 opacity-85"} flex items-center justify-between gap-2.5 transition">
-          <div class="min-w-0 flex items-center gap-2.5 flex-1">
-            <div class="w-9 h-9 rounded-xl ${canOpen ? (isLive ? "bg-rose-50 text-rose-600" : "bg-indigo-50 text-indigo-600") : "bg-slate-200 text-slate-500"} flex items-center justify-center text-sm shrink-0">${canOpen ? icon : "🔒"}</div>
-            <div class="min-w-0 flex-1">
-              <div class="font-bold text-xs text-slate-900 truncate">${it.title || "Untitled"}</div>
-              <div class="text-[10px] text-slate-500 mt-0.5">${subLabel}${it.note ? ` • ${it.note}` : ""}</div>
-            </div>
-          </div>
-          <div class="shrink-0">${badge}</div>
-        </button>
-      `;
-    }).join("");
-
+    const nextPath = [...(pathArr || []), fIdx].join(".");
     return `
-      <details ${(depth === 0 && fIdx === 0) || flt !== "all" ? "open" : ""} class="bg-white rounded-2xl border ${bc} shadow-sm overflow-hidden ${depth > 0 ? "mt-2" : ""}">
-        <summary class="px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer list-none bg-slate-50/80">
-          <div class="min-w-0 flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-xl ${ib} flex items-center justify-center text-sm shrink-0">📁</div>
-            <div class="min-w-0">
-              <div class="font-extrabold ${depth > 0 ? "text-xs" : "text-sm"} text-slate-900 truncate">${f.name || "Folder"}</div>
-              <div class="text-[10px] text-slate-500 font-semibold">${summaryTxt}</div>
-            </div>
+      <button type="button" data-cd-enter="${nextPath}" class="w-full text-left bg-white rounded-2xl p-3.5 border border-slate-200 hover:border-indigo-300 shadow-sm flex items-center justify-between gap-3 transition">
+        <div class="min-w-0 flex items-center gap-3 flex-1">
+          <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-500 border border-amber-200 flex items-center justify-center text-xl shrink-0">📁</div>
+          <div class="min-w-0 flex-1">
+            <div class="font-extrabold text-sm text-slate-900 truncate">${f.name || "Folder"}</div>
+            <div class="text-[11px] text-slate-500 font-semibold mt-0.5">${subTxt}</div>
           </div>
-          <span class="text-xs font-bold text-slate-400 shrink-0">${isUnlocked ? "▼" : "🔒"}</span>
-        </summary>
-        <div class="p-2.5 space-y-2 border-t border-slate-100 ${depth > 0 ? "pl-3" : ""}">
-          ${subHtml}
-          ${itemsHtml}
-          ${!subHtml.trim() && !itemsHtml.trim() ? `<p class="text-xs text-slate-400 text-center py-2.5">આ ફોલ્ડરમાં હજી કોઈ ફાઈલ કે સબ-ફોલ્ડર નથી.</p>` : ""}
         </div>
-      </details>
+        <div class="flex items-center gap-1.5 shrink-0">
+          ${!isUnlocked && fs.free === 0 ? `<span class="text-xs">🔒</span>` : ""}
+          <span class="w-7 h-7 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center font-extrabold text-sm">›</span>
+        </div>
+      </button>
     `;
   }).join("");
+
+  const visibleItems = (items || []).filter(it => {
+    if (flt === "all") return true;
+    if (flt === "video") return it.type === "video" || it.type === "live";
+    return it.type === flt;
+  }).map((it, iIdx) => renderFolderItemButton(it, `${(pathArr||[]).join(".")}:${iIdx}`, isUnlocked)).join("");
+
+  return `
+    ${crumbBar}
+    <div class="space-y-2.5">
+      ${visibleFolders}
+      ${visibleItems}
+      ${!visibleFolders.trim() && !visibleItems.trim() ? `<div class="bg-white rounded-2xl p-6 text-center border border-dashed border-slate-300 text-xs text-slate-500">${current ? "આ ફોલ્ડરમાં હજી કોઈ ફાઈલ કે સબ-ફોલ્ડર નથી." : "હજી કોઈ ફોલ્ડર ઉમેરાયા નથી."}</div>` : ""}
+    </div>
+  `;
 }
 
 function renderCourseDetailView(el, course, kind, isUnlocked, isPending) {
@@ -1534,7 +1565,7 @@ function renderCourseDetailView(el, course, kind, isUnlocked, isPending) {
         </div>
         ${!isUnlocked ? `
           <div class="bg-amber-50 px-4 py-2.5 flex items-center justify-between gap-2 border-t border-amber-200">
-            <span class="text-[11px] font-bold text-amber-900">🔒 બધી ફાઈલો અને વિડીયો જોવા માટે કોર્સ ${isPts ? "અનલોક" : "ખરીદો"} કરો.</span>
+            <span class="text-[11px] font-bold text-amber-900">🔒 બધી ફાઈલો અને વિડીયો જોવા માટે ${isPts ? "કોર્સ અનલોક કરો." : "કોર્સ ખરીદો."}</span>
           </div>
         ` : ""}
       </div>
@@ -1551,7 +1582,7 @@ function renderCourseDetailView(el, course, kind, isUnlocked, isPending) {
       </div>
 
       <div class="space-y-2.5">
-        ${folders.length ? renderFolderAccordionHtml(folders, flt, isUnlocked, 0, "") : `<div class="bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300 text-xs text-slate-500">આ કોર્સમાં હજી કોઈ ફોલ્ડર ઉમેરાયા નથી.<br><span class="text-[11px] text-slate-400">Admin Panel → 📂 કન્ટેન્ટ માંથી ફોલ્ડર, સબ-ફોલ્ડર, PDF અને વિડીયો ઉમેરી શકો છો.</span></div>`}
+        ${folders.length ? renderDrillDownHtml(folders, state.courseFolderPath || [], flt, isUnlocked, course.title) : `<div class="bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300 text-xs text-slate-500">આ કોર્સમાં હજી કોઈ ફોલ્ડર ઉમેરાયા નથી.<br><span class="text-[11px] text-slate-400">Admin Panel → 📂 કન્ટેન્ટ માંથી ફોલ્ડર, સબ-ફોલ્ડર, PDF અને વિડીયો ઉમેરી શકો છો.</span></div>`}
       </div>
 
       ${!isUnlocked ? `
@@ -1572,10 +1603,25 @@ function renderCourseDetailView(el, course, kind, isUnlocked, isPending) {
   `;
 
   el.querySelector("#cd-back-btn").addEventListener("click", () => {
+    if (state.courseFolderPath && state.courseFolderPath.length) {
+      state.courseFolderPath = state.courseFolderPath.slice(0, -1);
+      renderCourses();
+      return;
+    }
     state.activeCourseId = null;
     state.courseDetailFilter = "all";
+    state.courseFolderPath = [];
     renderCourses();
   });
+  el.querySelectorAll("[data-cd-enter]").forEach(b => b.addEventListener("click", () => {
+    state.courseFolderPath = String(b.dataset.cdEnter || "").split(".").filter(x => x !== "").map(Number);
+    renderCourses();
+  }));
+  el.querySelectorAll("[data-cd-crumb]").forEach(b => b.addEventListener("click", () => {
+    const raw = String(b.dataset.cdCrumb || "");
+    state.courseFolderPath = raw ? raw.split(".").filter(x => x !== "").map(Number) : [];
+    renderCourses();
+  }));
   el.querySelectorAll("[data-cd-flt]").forEach(b => b.addEventListener("click", () => {
     state.courseDetailFilter = b.dataset.cdFlt;
     renderCourses();
@@ -1743,6 +1789,7 @@ function renderCourses() {
     state.activeCourseId = b.dataset.openCourse;
     state.activeCourseKind = b.dataset.openKind || "course";
     state.courseDetailFilter = "all";
+    state.courseFolderPath = [];
     renderCourses();
   }));
   el.querySelectorAll("[data-buy-course]").forEach(b => b.addEventListener("click", () => {
