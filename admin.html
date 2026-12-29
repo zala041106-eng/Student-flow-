@@ -299,7 +299,7 @@ function renderAdminFoldersHtml(folders, depth, pathPrefix) {
       <div class="bg-white rounded-2xl border ${bc} p-3 space-y-2.5 shadow-sm ${depth > 0 ? "ml-2 border-l-4" : ""}">
         <div class="flex items-center justify-between gap-2">
           <div class="font-extrabold text-xs text-slate-900">📁 ${f.name} <span class="text-slate-400 font-semibold">(${subCount ? `${subCount} સબ-ફોલ્ડર, ` : ""}${itemCount} ફાઈલ)</span></div>
-          <button type="button" data-cfm-delf="${fPath}" class="text-[11px] font-bold text-rose-500 px-2 py-0.5 rounded-lg bg-rose-50">🗑️ ફોલ્ડર</button>
+          <div class="flex items-center gap-1 shrink-0"><button type="button" data-cfm-editf="${fPath}" class="text-[11px] font-bold text-indigo-600 px-2 py-0.5 rounded-lg bg-indigo-50">✏️</button><button type="button" data-cfm-delf="${fPath}" class="text-[11px] font-bold text-rose-500 px-2 py-0.5 rounded-lg bg-rose-50">🗑️</button></div>
         </div>
 
         <form data-cfm-addsub="${fPath}" class="flex gap-1.5">
@@ -319,7 +319,7 @@ function renderAdminFoldersHtml(folders, depth, pathPrefix) {
                 <button type="button" data-cfm-free="${fPath}:${iIdx}" class="px-1.5 py-0.5 rounded text-[9px] font-bold ${it.isFree ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}">${it.isFree ? "🆓 Free" : "🔒 Paid"}</button>
                 ${it.type === "pdf" ? `<button type="button" data-cfm-dl="${fPath}:${iIdx}" class="px-1.5 py-0.5 rounded text-[9px] font-bold ${it.allowDownload ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-800"}">${it.allowDownload ? "⬇ ON" : "🔒 Lock"}</button>` : ""}
                 ${(it.type === "video" || it.type === "live") ? `<button type="button" data-cfm-live="${fPath}:${iIdx}" class="px-1.5 py-0.5 rounded text-[9px] font-bold ${(it.type === "live" || it.isLive) ? "bg-rose-600 text-white" : "bg-slate-200 text-slate-600"}">${(it.type === "live" || it.isLive) ? "LIVE" : "Rec"}</button>` : ""}
-                <button type="button" data-cfm-deli="${fPath}:${iIdx}" class="text-rose-500 text-xs px-1">🗑️</button>
+                <button type="button" data-cfm-editi="${fPath}:${iIdx}" class="text-indigo-600 text-xs px-1">✏️</button><button type="button" data-cfm-deli="${fPath}:${iIdx}" class="text-rose-500 text-xs px-1">🗑️</button>
               </div>
             </div>
           `).join("")}
@@ -616,7 +616,7 @@ function renderTab() {
         ${data.daily_mcqs.map(m => `
           <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-start justify-between gap-2">
             <div class="text-xs"><span class="font-bold text-indigo-600">[${m.tag}]</span> <strong>${m.q}</strong><div class="text-[11px] text-emerald-700 mt-0.5">+${m.points} Pts • જવાબ: ${String.fromCharCode(65 + Number(m.answer || 0))}</div></div>
-            <button data-del-node="daily_mcqs" data-del-key="${m._key || m.id}" type="button" class="text-red-500 text-xs font-bold shrink-0">🗑️</button>
+            <div class="flex items-center gap-1.5 shrink-0"><button data-edit-node="daily_mcqs" data-edit-key="${m._key || m.id}" type="button" class="text-indigo-600 text-xs font-bold">✏️</button><button data-del-node="daily_mcqs" data-del-key="${m._key || m.id}" type="button" class="text-red-500 text-xs font-bold">🗑️</button></div>
           </div>
         `).join("")}
       </div>
@@ -981,7 +981,7 @@ function renderTab() {
         ${data.offers.map(o => `
           <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-2">
             <div class="text-xs"><span class="text-pink-600 font-bold">${o.badge}</span> • <strong>${o.title}</strong></div>
-            <button data-del-node="offers" data-del-key="${o._key || o.id}" type="button" class="text-red-500 text-xs font-bold">🗑️</button>
+            <div class="flex items-center gap-1.5 shrink-0"><button data-edit-node="offers" data-edit-key="${o._key || o.id}" type="button" class="text-indigo-600 text-xs font-bold">✏️</button><button data-del-node="offers" data-del-key="${o._key || o.id}" type="button" class="text-red-500 text-xs font-bold">🗑️</button></div>
           </div>
         `).join("")}
       </div>
@@ -1019,7 +1019,7 @@ function renderTab() {
             <div class="text-xs min-w-0 flex-1 truncate"><strong>${cr.title}</strong> (${cr.exam}) — ₹${cr.price}</div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button data-manage-cf="courses" data-manage-key="${cr._key || cr.id}" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold">📂 કન્ટેન્ટ (${fc})</button>
-              <button data-del-node="courses" data-del-key="${cr._key || cr.id}" type="button" class="text-red-500 text-xs font-bold px-1">🗑️</button>
+              <button data-edit-node="courses" data-edit-key="${cr._key || cr.id}" type="button" class="text-indigo-600 text-xs font-bold px-1">✏️</button><button data-del-node="courses" data-del-key="${cr._key || cr.id}" type="button" class="text-red-500 text-xs font-bold px-1">🗑️</button>
             </div>
           </div>
         `; }).join("")}
@@ -1066,7 +1066,7 @@ function renderTab() {
             <div class="text-xs min-w-0 flex-1 truncate"><strong>${pc.title}</strong> (${pc.exam}) — <span class="text-amber-600 font-bold">⭐ ${pc.pointsCost} Pts</span></div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button data-manage-cf="pointCourses" data-manage-key="${pc._key || pc.id}" type="button" class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">📂 કન્ટેન્ટ (${fc})</button>
-              <button data-del-node="pointCourses" data-del-key="${pc._key || pc.id}" type="button" class="text-red-500 text-xs font-bold px-1">🗑️</button>
+              <button data-edit-node="pointCourses" data-edit-key="${pc._key || pc.id}" type="button" class="text-indigo-600 text-xs font-bold px-1">✏️</button><button data-del-node="pointCourses" data-del-key="${pc._key || pc.id}" type="button" class="text-red-500 text-xs font-bold px-1">🗑️</button>
             </div>
           </div>
         `; }).join("") : `<p class="text-xs text-slate-400 text-center py-4">હજી કોઈ Points-only કોર્સ ઉમેરાયા નથી.</p>`}
@@ -1111,7 +1111,7 @@ function renderTab() {
             <div class="text-xs min-w-0"><strong>${m.title}</strong> — ${m.free ? "FREE" : "₹" + m.price} <span class="ml-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold ${m.allowDownload ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${m.allowDownload ? 'DOWNLOAD ON' : 'VIEW ONLY'}</span></div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button data-toggle-mat-dl="${m._key || m.id}" type="button" class="px-2 py-1 rounded-lg text-[10px] font-bold ${m.allowDownload ? 'bg-amber-100 text-amber-800' : 'bg-emerald-600 text-white'}">${m.allowDownload ? '🔒 Lock' : '⬇ Enable'}</button>
-              <button data-del-node="materials" data-del-key="${m._key || m.id}" type="button" class="text-red-500 text-xs font-bold">🗑️</button>
+              <button data-edit-node="materials" data-edit-key="${m._key || m.id}" type="button" class="text-indigo-600 text-xs font-bold px-1">✏️</button><button data-del-node="materials" data-del-key="${m._key || m.id}" type="button" class="text-red-500 text-xs font-bold">🗑️</button>
             </div>
           </div>
         `).join("")}
@@ -1183,7 +1183,7 @@ function renderTab() {
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <button type="button" data-toggle-pdl="${p._key || p.id}" data-cur="${p.allowDownload ? "1" : "0"}" class="px-2 py-1 rounded-lg text-[10px] font-bold ${p.allowDownload ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-700 border border-amber-200"}">${p.allowDownload ? "⬇ ON" : "🔒 Lock"}</button>
-                <button type="button" data-del-paper="${p._key || p.id}" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 text-xs">🗑️</button>
+                <button type="button" data-edit-node="papers" data-edit-key="${p._key || p.id}" class="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 text-xs">✏️</button><button type="button" data-del-paper="${p._key || p.id}" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 text-xs">🗑️</button>
               </div>
             </div>
           `;
@@ -1270,7 +1270,7 @@ function renderTab() {
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <button type="button" data-toggle-vlive="${v._key || v.id}" data-cur="${v.isLive ? "1" : "0"}" class="px-2 py-1 rounded-lg text-[10px] font-bold ${v.isLive ? "bg-rose-600 text-white" : "bg-slate-100 text-slate-700"}">${v.isLive ? "🔴 LIVE" : "🎥 Rec"}</button>
-                <button type="button" data-del-video="${v._key || v.id}" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 text-xs">🗑️</button>
+                <button type="button" data-edit-node="videos" data-edit-key="${v._key || v.id}" class="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 text-xs">✏️</button><button type="button" data-del-video="${v._key || v.id}" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 text-xs">🗑️</button>
               </div>
             </div>
           `;
@@ -1421,6 +1421,312 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   if (window.lucide) lucide.createIcons();
 });
+
+// ==================== UNIVERSAL ADMIN EDIT SYSTEM ====================
+function escAttr(v) {
+  return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function closeAdminEditModal() {
+  const ov = document.getElementById("adm-edit-overlay");
+  if (ov) ov.classList.add("hidden");
+}
+
+function openAdminEditModal(title, fieldsHtml, onSubmit) {
+  const ov = document.getElementById("adm-edit-overlay");
+  const ttl = document.getElementById("adm-edit-title");
+  const form = document.getElementById("adm-edit-form");
+  if (!ov || !form) return;
+  ttl.textContent = title;
+  form.innerHTML = fieldsHtml + `
+    <div class="flex gap-2 pt-2">
+      <button type="button" id="adm-edit-cancel" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">રદ કરો</button>
+      <button type="submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs">💾 અપડેટ સેવ કરો</button>
+    </div>
+  `;
+  ov.classList.remove("hidden");
+  form.querySelector("#adm-edit-cancel").onclick = closeAdminEditModal;
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    if (onSubmit(form) !== false) closeAdminEditModal();
+  };
+}
+
+document.addEventListener("click", (e) => {
+  if (e.target && (e.target.id === "adm-edit-close" || e.target.id === "adm-edit-overlay")) {
+    closeAdminEditModal();
+    return;
+  }
+
+  // Generic item edit button: data-edit-node="courses|pointCourses|offers|materials|papers|videos|daily_mcqs" data-edit-key="..."
+  const eb = e.target && e.target.closest ? e.target.closest("[data-edit-node]") : null;
+  if (eb) {
+    const node = eb.dataset.editNode;
+    const key = eb.dataset.editKey;
+    const obj = (data[node] || []).find(x => (x._key || x.id) === key);
+    if (!obj) { toast("આઈટમ મળી નથી", "err"); return; }
+
+    const saveUpdated = (patch) => {
+      const merged = { ...obj, ...patch };
+      delete merged._key;
+      merged.id = obj.id || key;
+      if (db) {
+        db.ref("content/" + node + "/" + key).set(merged)
+          .then(() => toast("✅ અપડેટ સેવ થઈ ગયું!"))
+          .catch(() => toast("અપડેટ ન થયું", "err"));
+      } else {
+        Object.assign(obj, patch);
+        renderTab();
+      }
+    };
+
+    const _exOpts = (typeof getAdminExams === "function") ? getAdminExams() : [];
+    const examCheckboxes = (selectedIds, nameAttr) => {
+      const sel = new Set(Array.isArray(selectedIds) ? selectedIds : (selectedIds ? [selectedIds] : []));
+      return `<div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex flex-wrap gap-1.5">
+        ${_exOpts.map(ex => `<label class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold"><input type="checkbox" name="${nameAttr}" value="${ex.id}" ${sel.has(ex.id) ? "checked" : ""} class="rounded text-indigo-600">${ex.name}</label>`).join("")}
+      </div>`;
+    };
+
+    if (node === "courses") {
+      openAdminEditModal("✏️ Paid Course એડિટ કરો", `
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="text-[10px] font-bold text-slate-500">Exam</label><input name="exam" value="${escAttr(obj.exam)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+          <div><label class="text-[10px] font-bold text-slate-500">Instructor</label><input name="instructor" value="${escAttr(obj.instructor || "StudentFlow Team")}" class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        </div>
+        <div><label class="text-[10px] font-bold text-slate-500">કોર્સનું નામ</label><input name="title" value="${escAttr(obj.title)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="text-[10px] font-bold text-slate-500">Price ₹</label><input name="price" type="number" value="${escAttr(obj.price)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+          <div><label class="text-[10px] font-bold text-slate-500">Old Price ₹</label><input name="oldPrice" type="number" value="${escAttr(obj.oldPrice)}" class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        </div>
+        <div><label class="text-[10px] font-bold text-slate-500">Features (comma થી અલગ)</label><input name="features" value="${escAttr((obj.features || []).join(", "))}" class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        <p class="text-[10px] text-emerald-700 bg-emerald-50 p-2 rounded-lg font-semibold">✔ આ કોર્સના અંદરના બધા ફોલ્ડર અને ફાઈલો સુરક્ષિત રહેશે.</p>
+      `, (f) => {
+        saveUpdated({
+          exam: f.exam.value.trim(),
+          instructor: f.instructor.value.trim() || "StudentFlow Team",
+          title: f.title.value.trim(),
+          price: Number(f.price.value) || 0,
+          oldPrice: Number(f.oldPrice.value) || 0,
+          features: f.features.value.split(",").map(x => x.trim()).filter(Boolean)
+        });
+      });
+    } else if (node === "pointCourses") {
+      openAdminEditModal("✏️ Reward Store કોર્સ એડિટ કરો", `
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="text-[10px] font-bold text-slate-500">Exam</label><input name="exam" value="${escAttr(obj.exam)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+          <div><label class="text-[10px] font-bold text-slate-500">Points કિંમત</label><input name="pointsCost" type="number" value="${escAttr(obj.pointsCost)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        </div>
+        <div><label class="text-[10px] font-bold text-slate-500">કોર્સ / PDF નામ</label><input name="title" value="${escAttr(obj.title)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        <div><label class="text-[10px] font-bold text-slate-500">PDF / Course લિંક (optional)</label><input name="url" value="${escAttr(obj.url)}" class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        <div><label class="text-[10px] font-bold text-slate-500">ટૂંકી વિગત</label><input name="desc" value="${escAttr(obj.desc)}" class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+      `, (f) => {
+        saveUpdated({
+          exam: f.exam.value.trim(),
+          pointsCost: Math.max(0, Number(f.pointsCost.value) || 0),
+          title: f.title.value.trim(),
+          url: f.url.value.trim(),
+          desc: f.desc.value.trim()
+        });
+      });
+    } else if (node === "offers") {
+      openAdminEditModal("✏️ Offer બેનર એડિટ કરો", `
+        <div><label class="text-[10px] font-bold text-slate-500">Badge</label><input name="badge" value="${escAttr(obj.badge)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        <div><label class="text-[10px] font-bold text-slate-500">Title</label><input name="title" value="${escAttr(obj.title)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        <div><label class="text-[10px] font-bold text-slate-500">Description</label><textarea name="desc" rows="2" class="w-full p-2 text-xs rounded-xl border border-slate-200">${escAttr(obj.desc)}</textarea></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="text-[10px] font-bold text-slate-500">Button Text</label><input name="cta" value="${escAttr(obj.cta || "હવે જુઓ")}" class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+          <div><label class="text-[10px] font-bold text-slate-500">Target Tab</label>
+            <select name="targetTab" class="w-full p-2 text-xs rounded-xl border border-slate-200 font-bold">
+              ${["courses", "material", "home", "profile"].map(tt => `<option value="${tt}" ${(obj.targetTab || "courses") === tt ? "selected" : ""}>${tt}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+      `, (f) => {
+        saveUpdated({
+          badge: f.badge.value.trim(),
+          title: f.title.value.trim(),
+          desc: f.desc.value.trim(),
+          cta: f.cta.value.trim() || "હવે જુઓ",
+          targetTab: f.targetTab.value
+        });
+      });
+    } else if (node === "materials") {
+      openAdminEditModal("✏️ Material PDF એડિટ કરો", `
+        <div><label class="text-[10px] font-bold text-slate-500">Title</label><input name="title" value="${escAttr(obj.title)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="text-[10px] font-bold text-slate-500">Category</label><input name="category" value="${escAttr(obj.category)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+          <div><label class="text-[10px] font-bold text-slate-500">Price ₹ (0 = Free)</label><input name="price" type="number" value="${escAttr(obj.price || 0)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        </div>
+        <div><label class="text-[10px] font-bold text-slate-500">PDF લિંક</label><input name="url" value="${escAttr(obj.url)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        <div><label class="text-[10px] font-bold text-slate-500">વિગત</label><input name="desc" value="${escAttr(obj.desc)}" class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        <label class="flex items-center gap-2 text-xs font-bold text-slate-700"><input type="checkbox" name="allowDownload" ${obj.allowDownload ? "checked" : ""} class="rounded" /> ⬇ Download Enable રાખો</label>
+      `, (f) => {
+        const pr = Math.max(0, Number(f.price.value) || 0);
+        saveUpdated({
+          title: f.title.value.trim(),
+          category: f.category.value.trim(),
+          price: pr,
+          free: pr === 0,
+          url: f.url.value.trim(),
+          desc: f.desc.value.trim(),
+          allowDownload: f.allowDownload.checked
+        });
+      });
+    } else if (node === "papers") {
+      openAdminEditModal("✏️ Old Paper એડિટ કરો", `
+        <div><label class="text-[10px] font-bold text-slate-500">પરીક્ષા પસંદ કરો</label>${examCheckboxes(obj.examIds || obj.examId, "pExams")}</div>
+        <div class="grid grid-cols-3 gap-2">
+          <div class="col-span-2"><label class="text-[10px] font-bold text-slate-500">પેપરનું નામ</label><input name="title" value="${escAttr(obj.title)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+          <div><label class="text-[10px] font-bold text-slate-500">વર્ષ</label><input name="year" value="${escAttr(obj.year)}" class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        </div>
+        <div><label class="text-[10px] font-bold text-slate-500">PDF લિંક</label><input name="pdfUrl" value="${escAttr(obj.pdfUrl || obj.url)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        <div><label class="text-[10px] font-bold text-slate-500">નોંધ</label><input name="note" value="${escAttr(obj.note)}" class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        <label class="flex items-center gap-2 text-xs font-bold text-slate-700"><input type="checkbox" name="allowDownload" ${obj.allowDownload ? "checked" : ""} class="rounded" /> ⬇ Download Enable રાખો</label>
+      `, (f) => {
+        const examIds = [...f.querySelectorAll('input[name="pExams"]:checked')].map(b => b.value);
+        if (!examIds.length) { toast("ઓછામાં ઓછી 1 પરીક્ષા પસંદ કરો!", "err"); return false; }
+        saveUpdated({
+          examIds, examId: examIds[0],
+          title: f.title.value.trim(),
+          year: f.year.value.trim(),
+          pdfUrl: f.pdfUrl.value.trim(),
+          note: f.note.value.trim(),
+          allowDownload: f.allowDownload.checked
+        });
+      });
+    } else if (node === "videos") {
+      openAdminEditModal("✏️ YouTube Video / Live એડિટ કરો", `
+        <div><label class="text-[10px] font-bold text-slate-500">પરીક્ષા પસંદ કરો</label>${examCheckboxes(obj.examIds || obj.examId, "vExams")}</div>
+        <div class="grid grid-cols-3 gap-2">
+          <div class="col-span-2"><label class="text-[10px] font-bold text-slate-500">ટાઈટલ</label><input name="title" value="${escAttr(obj.title)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+          <div><label class="text-[10px] font-bold text-slate-500">પ્રકાર</label>
+            <select name="isLive" class="w-full p-2 text-xs rounded-xl border border-slate-200 font-bold">
+              <option value="0" ${!obj.isLive ? "selected" : ""}>🎥 Recorded</option>
+              <option value="1" ${obj.isLive ? "selected" : ""}>🔴 Live</option>
+            </select>
+          </div>
+        </div>
+        <div><label class="text-[10px] font-bold text-slate-500">YouTube લિંક</label><input name="youtubeUrl" value="${escAttr(obj.youtubeUrl)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        <div><label class="text-[10px] font-bold text-slate-500">શિક્ષક / નોંધ</label><input name="note" value="${escAttr(obj.note)}" class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+      `, (f) => {
+        const examIds = [...f.querySelectorAll('input[name="vExams"]:checked')].map(b => b.value);
+        if (!examIds.length) { toast("ઓછામાં ઓછી 1 પરીક્ષા પસંદ કરો!", "err"); return false; }
+        saveUpdated({
+          examIds, examId: examIds[0],
+          title: f.title.value.trim(),
+          isLive: f.isLive.value === "1",
+          youtubeUrl: f.youtubeUrl.value.trim(),
+          note: f.note.value.trim()
+        });
+      });
+    } else if (node === "daily_mcqs") {
+      const opts = Array.isArray(obj.options) ? obj.options : ["", "", "", ""];
+      openAdminEditModal("✏️ Daily MCQ એડિટ કરો", `
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="text-[10px] font-bold text-slate-500">Tag / વિષય</label><input name="tag" value="${escAttr(obj.tag)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+          <div><label class="text-[10px] font-bold text-slate-500">Points</label><input name="points" type="number" value="${escAttr(obj.points || 2)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+        </div>
+        <div><label class="text-[10px] font-bold text-slate-500">પ્રશ્ન</label><textarea name="q" rows="2" required class="w-full p-2 text-xs rounded-xl border border-slate-200">${escAttr(obj.q)}</textarea></div>
+        <div class="grid grid-cols-2 gap-2">
+          <input name="o0" value="${escAttr(opts[0])}" required placeholder="A" class="p-2 text-xs rounded-xl border border-slate-200" />
+          <input name="o1" value="${escAttr(opts[1])}" required placeholder="B" class="p-2 text-xs rounded-xl border border-slate-200" />
+          <input name="o2" value="${escAttr(opts[2])}" required placeholder="C" class="p-2 text-xs rounded-xl border border-slate-200" />
+          <input name="o3" value="${escAttr(opts[3])}" required placeholder="D" class="p-2 text-xs rounded-xl border border-slate-200" />
+        </div>
+        <div><label class="text-[10px] font-bold text-slate-500">સાચો જવાબ</label>
+          <select name="answer" class="w-full p-2 text-xs rounded-xl border border-slate-200 font-bold">
+            ${["A","B","C","D"].map((ch, idx) => `<option value="${idx}" ${Number(obj.answer) === idx ? "selected" : ""}>${ch}</option>`).join("")}
+          </select>
+        </div>
+        <div><label class="text-[10px] font-bold text-slate-500">સમજૂતી</label><textarea name="exp" rows="2" class="w-full p-2 text-xs rounded-xl border border-slate-200">${escAttr(obj.exp)}</textarea></div>
+      `, (f) => {
+        saveUpdated({
+          tag: f.tag.value.trim(),
+          points: Number(f.points.value) || 2,
+          q: f.q.value.trim(),
+          options: [f.o0.value.trim(), f.o1.value.trim(), f.o2.value.trim(), f.o3.value.trim()],
+          answer: Number(f.answer.value),
+          exp: f.exp.value.trim()
+        });
+      });
+    }
+    return;
+  }
+
+  // Course Folder Rename button
+  const fb = e.target && e.target.closest ? e.target.closest("[data-cfm-editf]") : null;
+  if (fb && data.manageCourseNode && data.manageCourseKey) {
+    const fPath = fb.dataset.cfmEditf;
+    const { folders } = getCourseFoldersAdmin(data.manageCourseNode, data.manageCourseKey);
+    const f = getFolderByPath(folders, fPath);
+    if (!f) return;
+    openAdminEditModal("✏️ ફોલ્ડરનું નામ બદલો", `
+      <div><label class="text-[10px] font-bold text-slate-500">ફોલ્ડરનું નામ</label><input name="name" value="${escAttr(f.name)}" required class="w-full p-2.5 text-xs rounded-xl border border-slate-200" /></div>
+    `, (form) => {
+      f.name = form.name.value.trim();
+      saveCourseFoldersAdmin(data.manageCourseNode, data.manageCourseKey, folders);
+    });
+    return;
+  }
+
+  // Course Folder Item Edit button
+  const ib = e.target && e.target.closest ? e.target.closest("[data-cfm-editi]") : null;
+  if (ib && data.manageCourseNode && data.manageCourseKey) {
+    const [fp, ii] = ib.dataset.cfmEditi.split(":");
+    const { folders } = getCourseFoldersAdmin(data.manageCourseNode, data.manageCourseKey);
+    const f = getFolderByPath(folders, fp);
+    const it = f && f.items && f.items[Number(ii)];
+    if (!it) return;
+    openAdminEditModal("✏️ ફાઈલ / વિડીયો / ટેસ્ટ એડિટ કરો", `
+      <div><label class="text-[10px] font-bold text-slate-500">ટાઈટલ</label><input name="title" value="${escAttr(it.title)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+      ${it.type === "test" ? `
+        <div><label class="text-[10px] font-bold text-slate-500">Mock Test પસંદ કરો</label>
+          <select name="testId" class="w-full p-2 text-xs rounded-xl border border-slate-200">
+            ${(data.tests || []).map(t => `<option value="${t.id || t._key}" ${String(t.id||t._key) === String(it.testId) ? "selected" : ""}>${t.title}</option>`).join("")}
+          </select>
+        </div>
+      ` : `
+        <div><label class="text-[10px] font-bold text-slate-500">YouTube / PDF લિંક</label><input name="url" value="${escAttr(it.url)}" required class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+      `}
+      <div><label class="text-[10px] font-bold text-slate-500">નોંધ (optional)</label><input name="note" value="${escAttr(it.note || "")}" class="w-full p-2 text-xs rounded-xl border border-slate-200" /></div>
+      <div class="flex flex-wrap gap-3 text-xs font-bold text-slate-700">
+        <label class="flex items-center gap-1.5"><input type="checkbox" name="isFree" ${it.isFree ? "checked" : ""} class="rounded" /> 🆓 Free Demo</label>
+        ${it.type === "pdf" ? `<label class="flex items-center gap-1.5"><input type="checkbox" name="allowDownload" ${it.allowDownload ? "checked" : ""} class="rounded" /> ⬇ Download ON</label>` : ""}
+        ${(it.type === "video" || it.type === "live") ? `<label class="flex items-center gap-1.5"><input type="checkbox" name="isLive" ${(it.type === "live" || it.isLive) ? "checked" : ""} class="rounded" /> 🔴 LIVE</label>` : ""}
+      </div>
+    `, (form) => {
+      it.title = form.title.value.trim();
+      it.note = form.note.value.trim();
+      it.isFree = form.isFree.checked;
+      if (it.type === "test") {
+        it.testId = form.testId.value;
+        const opt = form.testId.options[form.testId.selectedIndex];
+        it.testTitle = opt ? opt.textContent : it.title;
+      } else {
+        it.url = form.url.value.trim();
+      }
+      if (it.type === "pdf" && form.allowDownload) it.allowDownload = form.allowDownload.checked;
+      if ((it.type === "video" || it.type === "live") && form.isLive) {
+        it.isLive = form.isLive.checked;
+        it.type = it.isLive ? "live" : "video";
+      }
+      saveCourseFoldersAdmin(data.manageCourseNode, data.manageCourseKey, folders);
+    });
+  }
+});
+
 </script>
+
+<!-- ==================== UNIVERSAL ADMIN EDIT MODAL ==================== -->
+<div id="adm-edit-overlay" class="hidden fixed inset-0 z-[100] bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 bg-slate-50 shrink-0">
+      <h3 id="adm-edit-title" class="font-extrabold text-sm text-slate-900">✏️ એડિટ કરો</h3>
+      <button id="adm-edit-close" type="button" class="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-600 font-bold text-xs flex items-center justify-center">✕</button>
+    </div>
+    <form id="adm-edit-form" class="p-4 space-y-3 overflow-y-auto flex-1"></form>
+  </div>
+</div>
 </body>
 </html>
