@@ -71,6 +71,8 @@
     <button data-atab="courses" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">📚 Courses</button>
     <button data-atab="pointCourses" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">🎁 Pts Store</button>
     <button data-atab="materials" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">📄 Material</button>
+    <button data-atab="papers" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">📄 Papers</button>
+    <button data-atab="videos" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">🎥 Videos</button>
     <button data-atab="orders" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">💳 Orders</button>
     <button data-atab="users" type="button" class="atab-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 shrink-0">👥 Students</button>
   </div>
@@ -104,9 +106,13 @@ let data = {
   courses: [],
   pointCourses: [],
   materials: [],
+  papers: [],
+  videos: [],
   orders: [],
   testResults: {},
   selectedRankTestId: null,
+  manageCourseNode: null,
+  manageCourseKey: null,
   settings: { upiId: '', upiName: 'StudentFlow', upiQrUrl: '', adminPin: '', announcement: '', showAnnouncement: true, referralBonus: 50 }
 };
 
@@ -174,7 +180,7 @@ function initFirebase() {
       });
     });
 
-    ["exams", "daily_mcqs", "tests", "offers", "courses", "pointCourses", "materials"].forEach(node => {
+    ["exams", "daily_mcqs", "tests", "offers", "courses", "pointCourses", "materials", "papers", "videos"].forEach(node => {
       db.ref("content/" + node).on("value", s => {
         const v = s.val();
         data[node] = v ? Object.entries(v).map(([k, val]) => ({ _key: k, ...val })) : [];
@@ -219,6 +225,192 @@ function switchTab(t) {
   });
   renderTab();
 }
+
+function getAdminExams() {
+  return (data.exams && data.exams.length) ? data.exams : [
+    { id: "tet", name: "TET-1 / TET-2" },
+    { id: "tat_s", name: "TAT-S" },
+    { id: "tat_hs", name: "TAT-HS" },
+    { id: "cce", name: "CCE" },
+    { id: "gpsc", name: "GPSC" },
+    { id: "talati", name: "Talati" },
+    { id: "police", name: "Police / LRD" },
+    { id: "psi", name: "PSI / ASI" },
+    { id: "forest", name: "Forest Guard" }
+  ];
+}
+
+function getCourseFoldersAdmin(node, key) {
+  const arr = data[node] || [];
+  const obj = arr.find(x => (x._key || x.id) === key);
+  if (!obj) return { obj: null, folders: [] };
+  const raw = obj.folders ? (Array.isArray(obj.folders) ? obj.folders : Object.values(obj.folders)) : [];
+  const folders = raw.filter(Boolean).map(f => ({
+    ...f,
+    items: f.items ? (Array.isArray(f.items) ? f.items.filter(Boolean) : Object.values(f.items).filter(Boolean)) : []
+  }));
+  return { obj, folders };
+}
+
+function saveCourseFoldersAdmin(node, key, folders) {
+  const obj = (data[node] || []).find(x => (x._key || x.id) === key);
+  if (obj) obj.folders = folders;
+  if (db) {
+    db.ref("content/" + node + "/" + key + "/folders").set(folders)
+      .then(() => toast("✅ ફોલ્ડર કન્ટેન્ટ સેવ થયું!"))
+      .catch(() => toast("સેવ ન થયું", "err"));
+  }
+  renderTab();
+}
+
+function buildCourseFolderManagerHtml(node, key) {
+  const { obj, folders } = getCourseFoldersAdmin(node, key);
+  if (!obj) return "";
+  return `
+    <div id="cfm-panel" class="bg-indigo-50/60 border-2 border-indigo-200 rounded-2xl p-4 space-y-3 mt-3">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h4 class="font-extrabold text-sm text-indigo-950">📂 "${obj.title}" — ફોલ્ડર અને ફાઈલ મેનેજર</h4>
+          <p class="text-[10px] text-indigo-700">વિડીયો, Live ક્લાસ, PDF નોટ્સ અને Mock Test ફોલ્ડર વાઈઝ ગોઠવો.</p>
+        </div>
+        <button id="cfm-close" type="button" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-600">✕ બંધ</button>
+      </div>
+      <form id="cfm-add-folder" class="flex gap-2">
+        <input id="cfm-folder-name" required placeholder="નવા ફોલ્ડરનું નામ (દા.ત. Unit 1 - મનોવિજ્ઞાન)" class="flex-1 px-3 py-2 text-xs rounded-xl border border-indigo-200 bg-white" />
+        <button type="submit" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold shrink-0">+ ફોલ્ડર</button>
+      </form>
+      <div class="space-y-3">
+        ${folders.length ? folders.map((f, fIdx) => `
+          <div class="bg-white rounded-2xl border border-slate-200 p-3 space-y-2.5 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-extrabold text-xs text-slate-900">📁 ${f.name} <span class="text-slate-400 font-semibold">(${f.items.length})</span></div>
+              <button type="button" data-cfm-delf="${fIdx}" class="text-[11px] font-bold text-rose-500 px-2 py-0.5 rounded-lg bg-rose-50">🗑️ ફોલ્ડર</button>
+            </div>
+            <div class="space-y-1.5">
+              ${f.items.map((it, iIdx) => `
+                <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 border border-slate-100">
+                  <div class="min-w-0 flex-1">
+                    <div class="font-bold text-[11px] text-slate-800 truncate">${it.type === "pdf" ? "📄" : (it.type === "test" ? "📝" : (it.type === "live" || it.isLive ? "🔴" : "🎥"))} ${it.title}</div>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" data-cfm-free="${fIdx}:${iIdx}" class="px-1.5 py-0.5 rounded text-[9px] font-bold ${it.isFree ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}">${it.isFree ? "🆓 Free" : "🔒 Paid"}</button>
+                    ${it.type === "pdf" ? `<button type="button" data-cfm-dl="${fIdx}:${iIdx}" class="px-1.5 py-0.5 rounded text-[9px] font-bold ${it.allowDownload ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-800"}">${it.allowDownload ? "⬇ ON" : "🔒 Lock"}</button>` : ""}
+                    ${(it.type === "video" || it.type === "live") ? `<button type="button" data-cfm-live="${fIdx}:${iIdx}" class="px-1.5 py-0.5 rounded text-[9px] font-bold ${(it.type === "live" || it.isLive) ? "bg-rose-600 text-white" : "bg-slate-200 text-slate-600"}">${(it.type === "live" || it.isLive) ? "LIVE" : "Rec"}</button>` : ""}
+                    <button type="button" data-cfm-deli="${fIdx}:${iIdx}" class="text-rose-500 text-xs px-1">🗑️</button>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+            <form data-cfm-additem="${fIdx}" class="pt-2 border-t border-slate-100 space-y-2">
+              <div class="grid grid-cols-3 gap-1.5">
+                <select name="type" class="p-2 rounded-xl border border-slate-200 text-[11px] font-bold bg-slate-50">
+                  <option value="video">🎥 Video</option>
+                  <option value="live">🔴 Live</option>
+                  <option value="pdf">📄 PDF</option>
+                  <option value="test">📝 Test</option>
+                </select>
+                <input name="title" required placeholder="ટાઈટલ" class="col-span-2 p-2 rounded-xl border border-slate-200 text-[11px]" />
+              </div>
+              <input name="url" placeholder="YouTube અથવા PDF લિંક (Test માટે ખાલી રાખો)" class="w-full p-2 rounded-xl border border-slate-200 text-[11px]" />
+              <select name="testId" class="hidden w-full p-2 rounded-xl border border-slate-200 text-[11px]">
+                <option value="">— Mock Test પસંદ કરો —</option>
+                ${(data.tests || []).map(t => `<option value="${t.id || t._key}">${t.title}</option>`).join("")}
+              </select>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold text-slate-700">
+                <div class="flex items-center gap-3">
+                  <label class="flex items-center gap-1"><input type="checkbox" name="isFree" class="rounded" /> 🆓 Free Demo</label>
+                  <label class="flex items-center gap-1"><input type="checkbox" name="allowDownload" class="rounded" /> ⬇ Download ON</label>
+                </div>
+                <button type="submit" class="px-3 py-1.5 rounded-xl bg-teal-600 text-white text-[11px] font-bold">+ ઉમેરો</button>
+              </div>
+            </form>
+          </div>
+        `).join("") : `<p class="text-xs text-slate-500 text-center py-3">હજી કોઈ ફોલ્ડર નથી. ઉપરથી પહેલું ફોલ્ડર ઉમેરો!</p>`}
+      </div>
+    </div>
+  `;
+}
+
+function bindCourseFolderManagerEvents(c, node, key) {
+  const closeBtn = c.querySelector("#cfm-close");
+  if (closeBtn) closeBtn.addEventListener("click", () => { data.manageCourseNode = null; data.manageCourseKey = null; renderTab(); });
+  const addF = c.querySelector("#cfm-add-folder");
+  if (addF) addF.addEventListener("submit", e => {
+    e.preventDefault();
+    const { folders } = getCourseFoldersAdmin(node, key);
+    folders.push({ id: "fld_" + Date.now(), name: c.querySelector("#cfm-folder-name").value.trim(), items: [] });
+    saveCourseFoldersAdmin(node, key, folders);
+  });
+  c.querySelectorAll("[data-cfm-delf]").forEach(b => b.addEventListener("click", () => {
+    const { folders } = getCourseFoldersAdmin(node, key);
+    folders.splice(Number(b.dataset.cfmDelf), 1);
+    saveCourseFoldersAdmin(node, key, folders);
+  }));
+  c.querySelectorAll("[data-cfm-deli]").forEach(b => b.addEventListener("click", () => {
+    const [fi, ii] = b.dataset.cfmDeli.split(":").map(Number);
+    const { folders } = getCourseFoldersAdmin(node, key);
+    if (folders[fi]) folders[fi].items.splice(ii, 1);
+    saveCourseFoldersAdmin(node, key, folders);
+  }));
+  c.querySelectorAll("[data-cfm-free]").forEach(b => b.addEventListener("click", () => {
+    const [fi, ii] = b.dataset.cfmFree.split(":").map(Number);
+    const { folders } = getCourseFoldersAdmin(node, key);
+    if (folders[fi] && folders[fi].items[ii]) folders[fi].items[ii].isFree = !folders[fi].items[ii].isFree;
+    saveCourseFoldersAdmin(node, key, folders);
+  }));
+  c.querySelectorAll("[data-cfm-dl]").forEach(b => b.addEventListener("click", () => {
+    const [fi, ii] = b.dataset.cfmDl.split(":").map(Number);
+    const { folders } = getCourseFoldersAdmin(node, key);
+    if (folders[fi] && folders[fi].items[ii]) folders[fi].items[ii].allowDownload = !folders[fi].items[ii].allowDownload;
+    saveCourseFoldersAdmin(node, key, folders);
+  }));
+  c.querySelectorAll("[data-cfm-live]").forEach(b => b.addEventListener("click", () => {
+    const [fi, ii] = b.dataset.cfmLive.split(":").map(Number);
+    const { folders } = getCourseFoldersAdmin(node, key);
+    const it = folders[fi] && folders[fi].items[ii];
+    if (it) {
+      const nextLive = !(it.type === "live" || it.isLive);
+      it.type = nextLive ? "live" : "video";
+      it.isLive = nextLive;
+    }
+    saveCourseFoldersAdmin(node, key, folders);
+  }));
+  c.querySelectorAll("[data-cfm-additem]").forEach(form => {
+    const sel = form.querySelector('select[name="type"]');
+    const urlIn = form.querySelector('input[name="url"]');
+    const tstSel = form.querySelector('select[name="testId"]');
+    sel.addEventListener("change", () => {
+      const isTst = sel.value === "test";
+      urlIn.classList.toggle("hidden", isTst);
+      tstSel.classList.toggle("hidden", !isTst);
+    });
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      const fi = Number(form.dataset.cfmAdditem);
+      const { folders } = getCourseFoldersAdmin(node, key);
+      if (!folders[fi]) return;
+      const type = sel.value;
+      const title = form.querySelector('input[name="title"]').value.trim();
+      const url = urlIn.value.trim();
+      const testId = tstSel.value;
+      if (type === "test" && !testId) { toast("Mock Test પસંદ કરો!", "err"); return; }
+      if (type !== "test" && !url) { toast("લિંક દાખલ કરો!", "err"); return; }
+      folders[fi].items.push({
+        id: "itm_" + Date.now(),
+        type,
+        title,
+        url,
+        testId,
+        isLive: type === "live",
+        isFree: form.querySelector('input[name="isFree"]').checked,
+        allowDownload: form.querySelector('input[name="allowDownload"]').checked,
+        createdAt: Date.now()
+      });
+      saveCourseFoldersAdmin(node, key, folders);
+    });
+  });
+}
+
 
 function renderTab() {
   const c = document.getElementById("admin-content");
@@ -754,14 +946,26 @@ function renderTab() {
         <button type="submit" class="w-full py-2.5 rounded-xl bg-teal-600 text-white font-bold text-xs">Course ઉમેરો</button>
       </form>
       <div class="space-y-2">
-        ${data.courses.map(cr => `
+        ${data.courses.map(cr => {
+          const fc = cr.folders ? (Array.isArray(cr.folders) ? cr.folders.filter(Boolean).length : Object.keys(cr.folders).length) : 0;
+          return `
           <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-2">
-            <div class="text-xs"><strong>${cr.title}</strong> (${cr.exam}) — ₹${cr.price}</div>
-            <button data-del-node="courses" data-del-key="${cr._key || cr.id}" type="button" class="text-red-500 text-xs font-bold">🗑️</button>
+            <div class="text-xs min-w-0 flex-1 truncate"><strong>${cr.title}</strong> (${cr.exam}) — ₹${cr.price}</div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button data-manage-cf="courses" data-manage-key="${cr._key || cr.id}" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold">📂 કન્ટેન્ટ (${fc})</button>
+              <button data-del-node="courses" data-del-key="${cr._key || cr.id}" type="button" class="text-red-500 text-xs font-bold px-1">🗑️</button>
+            </div>
           </div>
-        `).join("")}
+        `; }).join("")}
       </div>
+      ${data.manageCourseNode === "courses" && data.manageCourseKey ? buildCourseFolderManagerHtml("courses", data.manageCourseKey) : ""}
     `;
+    c.querySelectorAll("[data-manage-cf]").forEach(b => b.addEventListener("click", () => {
+      data.manageCourseNode = b.dataset.manageCf;
+      data.manageCourseKey = b.dataset.manageKey;
+      renderTab();
+    }));
+    if (data.manageCourseNode === "courses" && data.manageCourseKey) bindCourseFolderManagerEvents(c, "courses", data.manageCourseKey);
     c.querySelector("#course-form").addEventListener("submit", e => {
       e.preventDefault();
       saveNode("courses", {
@@ -789,14 +993,26 @@ function renderTab() {
         <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs">Reward Store માં ઉમેરો</button>
       </form>
       <div class="space-y-2">
-        ${data.pointCourses.length ? data.pointCourses.map(pc => `
+        ${data.pointCourses.length ? data.pointCourses.map(pc => {
+          const fc = pc.folders ? (Array.isArray(pc.folders) ? pc.folders.filter(Boolean).length : Object.keys(pc.folders).length) : 0;
+          return `
           <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-2">
-            <div class="text-xs"><strong>${pc.title}</strong> (${pc.exam}) — <span class="text-amber-600 font-bold">⭐ ${pc.pointsCost} Pts</span></div>
-            <button data-del-node="pointCourses" data-del-key="${pc._key || pc.id}" type="button" class="text-red-500 text-xs font-bold">🗑️</button>
+            <div class="text-xs min-w-0 flex-1 truncate"><strong>${pc.title}</strong> (${pc.exam}) — <span class="text-amber-600 font-bold">⭐ ${pc.pointsCost} Pts</span></div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button data-manage-cf="pointCourses" data-manage-key="${pc._key || pc.id}" type="button" class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">📂 કન્ટેન્ટ (${fc})</button>
+              <button data-del-node="pointCourses" data-del-key="${pc._key || pc.id}" type="button" class="text-red-500 text-xs font-bold px-1">🗑️</button>
+            </div>
           </div>
-        `).join("") : `<p class="text-xs text-slate-400 text-center py-4">હજી કોઈ Points-only કોર્સ ઉમેરાયા નથી.</p>`}
+        `; }).join("") : `<p class="text-xs text-slate-400 text-center py-4">હજી કોઈ Points-only કોર્સ ઉમેરાયા નથી.</p>`}
       </div>
+      ${data.manageCourseNode === "pointCourses" && data.manageCourseKey ? buildCourseFolderManagerHtml("pointCourses", data.manageCourseKey) : ""}
     `;
+    c.querySelectorAll("[data-manage-cf]").forEach(b => b.addEventListener("click", () => {
+      data.manageCourseNode = b.dataset.manageCf;
+      data.manageCourseKey = b.dataset.manageKey;
+      renderTab();
+    }));
+    if (data.manageCourseNode === "pointCourses" && data.manageCourseKey) bindCourseFolderManagerEvents(c, "pointCourses", data.manageCourseKey);
     c.querySelector("#pc-form").addEventListener("submit", e => {
       e.preventDefault();
       saveNode("pointCourses", {
@@ -859,6 +1075,174 @@ function renderTab() {
       if (db) {
         db.ref("content/materials/" + mk + "/allowDownload").set(nextVal)
           .then(() => toast(nextVal ? "⬇ Download ENABLE થયું!" : "🔒 View Only LOCK થયું!"))
+          .catch(() => toast("અપડેટ ન થયું", "err"));
+      }
+      renderTab();
+    }));
+  } else if (activeTab === "papers") {
+    const _exOpts = getAdminExams();
+    c.innerHTML = `
+      <form id="paper-form" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h3 class="font-extrabold text-sm text-slate-900">📄 નવું જૂનું પેપર (Old Paper PDF) ઉમેરો</h3>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold text-slate-700">પરીક્ષા પસંદ કરો (એકથી વધુ સિલેક્ટ કરી શકો)</span>
+            <button id="p-exam-all" type="button" class="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-lg">Select All</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${_exOpts.map(e => `<label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold cursor-pointer"><input type="checkbox" name="p-exams" value="${e.id}" class="rounded text-indigo-600">${e.name}</label>`).join("")}
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input id="p-title" placeholder="પેપરનું નામ (દા.ત. TET-2 પેપર 2023)" required class="sm:col-span-2 p-2.5 rounded-xl border border-slate-200 text-xs" />
+          <input id="p-year" placeholder="વર્ષ (2023)" class="p-2.5 rounded-xl border border-slate-200 text-xs" />
+        </div>
+        <input id="p-url" placeholder="PDF લિંક (Google Drive અથવા Direct .pdf લિંક)" required class="w-full p-2.5 rounded-xl border border-slate-200 text-xs" />
+        <input id="p-note" placeholder="ટૂંકી નોંધ (વૈકલ્પિક - દા.ત. સોલ્યુશન સાથે)" class="w-full p-2.5 rounded-xl border border-slate-200 text-xs" />
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+          <input id="p-allow-dl" type="checkbox" class="rounded text-emerald-600" />
+          ⬇ Download Enable રાખો (બંધ હશે તો View Only રહેશે)
+        </label>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">✅ પેપર સેવ કરો</button>
+      </form>
+      <div class="space-y-2">
+        ${data.papers.length ? data.papers.map(p => {
+          const exIds = Array.isArray(p.examIds) ? p.examIds : (p.examId ? [p.examId] : []);
+          const exNames = exIds.map(id => (_exOpts.find(e => e.id === id) || {}).name || id).join(", ");
+          return `
+            <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm flex items-center justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="font-bold text-xs text-slate-900 truncate">${p.title || ""} ${p.year ? `<span class="text-sky-600">(${p.year})</span>` : ""}</div>
+                <div class="text-[10px] text-slate-500 mt-0.5 truncate">🎯 ${exNames || "All"}</div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-toggle-pdl="${p._key || p.id}" data-cur="${p.allowDownload ? "1" : "0"}" class="px-2 py-1 rounded-lg text-[10px] font-bold ${p.allowDownload ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-700 border border-amber-200"}">${p.allowDownload ? "⬇ ON" : "🔒 Lock"}</button>
+                <button type="button" data-del-paper="${p._key || p.id}" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 text-xs">🗑️</button>
+              </div>
+            </div>
+          `;
+        }).join("") : `<div class="bg-white rounded-2xl p-6 text-center border border-dashed border-slate-300 text-xs text-slate-500">હજી કોઈ જૂના પેપર્સ ઉમેરાયા નથી.</div>`}
+      </div>
+    `;
+    const allBtn = c.querySelector("#p-exam-all");
+    if (allBtn) allBtn.addEventListener("click", () => {
+      const boxes = [...c.querySelectorAll('input[name="p-exams"]')];
+      const allOn = boxes.every(b => b.checked);
+      boxes.forEach(b => b.checked = !allOn);
+    });
+    c.querySelector("#paper-form").addEventListener("submit", e => {
+      e.preventDefault();
+      const examIds = [...c.querySelectorAll('input[name="p-exams"]:checked')].map(b => b.value);
+      if (!examIds.length) { toast("ઓછામાં ઓછી 1 પરીક્ષા સિલેક્ટ કરો!", "err"); return; }
+      saveNode("papers", {
+        examIds,
+        examId: examIds[0],
+        title: c.querySelector("#p-title").value.trim(),
+        year: c.querySelector("#p-year").value.trim(),
+        pdfUrl: c.querySelector("#p-url").value.trim(),
+        note: c.querySelector("#p-note").value.trim(),
+        allowDownload: c.querySelector("#p-allow-dl").checked,
+        createdAt: Date.now()
+      });
+      e.target.reset();
+    });
+    c.querySelectorAll("[data-del-paper]").forEach(b => b.addEventListener("click", () => delNode("papers", b.dataset.delPaper)));
+    c.querySelectorAll("[data-toggle-pdl]").forEach(b => b.addEventListener("click", () => {
+      const k = b.dataset.togglePdl;
+      const nextVal = b.dataset.cur !== "1";
+      const obj = data.papers.find(x => (x._key || x.id) === k);
+      if (obj) obj.allowDownload = nextVal;
+      if (db) {
+        db.ref("content/papers/" + k + "/allowDownload").set(nextVal)
+          .then(() => toast(nextVal ? "⬇ Download ENABLE થયું!" : "🔒 View Only LOCK થયું!"))
+          .catch(() => toast("અપડેટ ન થયું", "err"));
+      }
+      renderTab();
+    }));
+  } else if (activeTab === "videos") {
+    const _exOpts = getAdminExams();
+    const ytIdOf = (u) => {
+      const s = String(u || "").trim();
+      const m = s.match(/[?&]v=([a-zA-Z0-9_-]{11})/) || s.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/) || s.match(/youtube\.com\/live\/([a-zA-Z0-9_-]{11})/) || s.match(/youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/) || s.match(/youtube\.com\/shorts\/([a-zA-Z0-9_-]{11})/);
+      return m ? m[1] : (/^[a-zA-Z0-9_-]{11}$/.test(s) ? s : "");
+    };
+    c.innerHTML = `
+      <form id="video-form" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h3 class="font-extrabold text-sm text-slate-900">🎥 YouTube વિડીયો / Live ક્લાસ ઉમેરો</h3>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold text-slate-700">પરીક્ષા પસંદ કરો (એકથી વધુ સિલેક્ટ કરી શકો)</span>
+            <button id="v-exam-all" type="button" class="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-lg">Select All</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${_exOpts.map(e => `<label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold cursor-pointer"><input type="checkbox" name="v-exams" value="${e.id}" class="rounded text-indigo-600">${e.name}</label>`).join("")}
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input id="v-title" placeholder="વિડીયો ટાઈટલ (દા.ત. મનોવિજ્ઞાન Live ક્લાસ)" required class="sm:col-span-2 p-2.5 rounded-xl border border-slate-200 text-xs" />
+          <select id="v-type" class="p-2.5 rounded-xl border border-slate-200 text-xs font-bold">
+            <option value="recorded">🎥 Recorded Video</option>
+            <option value="live">🔴 Live Stream</option>
+          </select>
+        </div>
+        <input id="v-url" placeholder="YouTube લિંક (watch?v=..., youtu.be/..., live/...)" required class="w-full p-2.5 rounded-xl border border-slate-200 text-xs" />
+        <input id="v-note" placeholder="શિક્ષક / નોંધ (વૈકલ્પિક - દા.ત. Part 1 • S B Zala)" class="w-full p-2.5 rounded-xl border border-slate-200 text-xs" />
+        <p class="text-[10px] text-slate-500">💡 ટીપ: YouTube વિડીયો <b>Public</b> અથવા <b>Unlisted</b> રાખજો — Embed ચાલુ રાખવું જરૂરી છે.</p>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">✅ વિડીયો સેવ કરો</button>
+      </form>
+      <div class="space-y-2">
+        ${data.videos.length ? data.videos.map(v => {
+          const exIds = Array.isArray(v.examIds) ? v.examIds : (v.examId ? [v.examId] : []);
+          const exNames = exIds.map(id => (_exOpts.find(e => e.id === id) || {}).name || id).join(", ");
+          const vid = ytIdOf(v.youtubeUrl);
+          return `
+            <div class="bg-white rounded-2xl p-2.5 border ${v.isLive ? "border-rose-300" : "border-slate-200"} shadow-sm flex items-center justify-between gap-2.5">
+              ${vid ? `<img src="https://img.youtube.com/vi/${vid}/default.jpg" class="w-16 h-12 rounded-lg object-cover shrink-0 bg-slate-200" />` : `<div class="w-16 h-12 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">🎥</div>`}
+              <div class="min-w-0 flex-1">
+                <div class="font-bold text-xs text-slate-900 truncate">${v.title || ""}</div>
+                <div class="text-[10px] text-slate-500 mt-0.5 truncate">🎯 ${exNames || "All"}</div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-toggle-vlive="${v._key || v.id}" data-cur="${v.isLive ? "1" : "0"}" class="px-2 py-1 rounded-lg text-[10px] font-bold ${v.isLive ? "bg-rose-600 text-white" : "bg-slate-100 text-slate-700"}">${v.isLive ? "🔴 LIVE" : "🎥 Rec"}</button>
+                <button type="button" data-del-video="${v._key || v.id}" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 text-xs">🗑️</button>
+              </div>
+            </div>
+          `;
+        }).join("") : `<div class="bg-white rounded-2xl p-6 text-center border border-dashed border-slate-300 text-xs text-slate-500">હજી કોઈ YouTube વિડીયો ઉમેરાયા નથી.</div>`}
+      </div>
+    `;
+    const allBtn = c.querySelector("#v-exam-all");
+    if (allBtn) allBtn.addEventListener("click", () => {
+      const boxes = [...c.querySelectorAll('input[name="v-exams"]')];
+      const allOn = boxes.every(b => b.checked);
+      boxes.forEach(b => b.checked = !allOn);
+    });
+    c.querySelector("#video-form").addEventListener("submit", e => {
+      e.preventDefault();
+      const examIds = [...c.querySelectorAll('input[name="v-exams"]:checked')].map(b => b.value);
+      if (!examIds.length) { toast("ઓછામાં ઓછી 1 પરીક્ષા સિલેક્ટ કરો!", "err"); return; }
+      const url = c.querySelector("#v-url").value.trim();
+      if (!ytIdOf(url)) { toast("માન્ય YouTube લિંક દાખલ કરો!", "err"); return; }
+      saveNode("videos", {
+        examIds,
+        examId: examIds[0],
+        title: c.querySelector("#v-title").value.trim(),
+        isLive: c.querySelector("#v-type").value === "live",
+        youtubeUrl: url,
+        note: c.querySelector("#v-note").value.trim(),
+        createdAt: Date.now()
+      });
+      e.target.reset();
+    });
+    c.querySelectorAll("[data-del-video]").forEach(b => b.addEventListener("click", () => delNode("videos", b.dataset.delVideo)));
+    c.querySelectorAll("[data-toggle-vlive]").forEach(b => b.addEventListener("click", () => {
+      const k = b.dataset.toggleVlive;
+      const nextVal = b.dataset.cur !== "1";
+      const obj = data.videos.find(x => (x._key || x.id) === k);
+      if (obj) obj.isLive = nextVal;
+      if (db) {
+        db.ref("content/videos/" + k + "/isLive").set(nextVal)
+          .then(() => toast(nextVal ? "🔴 LIVE ચાલુ થયું!" : "🎥 Recorded પર સેટ થયું!"))
           .catch(() => toast("અપડેટ ન થયું", "err"));
       }
       renderTab();

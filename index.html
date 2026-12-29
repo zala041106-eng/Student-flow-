@@ -311,6 +311,9 @@ let state = {
   courses: [],
   pointCourses: [],
   materials: [],
+  papers: [],
+  videos: [],
+  examDetailTab: "tests",
   orders: [],
   testResults: {},
   settings: { upiId: "", upiName: "StudentFlow", upiQrUrl: "", announcement: "", showAnnouncement: true, referralBonus: 50 },
@@ -319,6 +322,9 @@ let state = {
   selectedExamId: null,
   courseTab: "paid",
   courseFilter: "All",
+  activeCourseId: null,
+  activeCourseKind: "course",
+  courseDetailFilter: "all",
   materialFilter: "All",
   lbFilter: "all",
   activeGroupId: null
@@ -431,13 +437,13 @@ function initFirebase() {
       }
     });
 
-    ["exams", "offers", "daily_mcqs", "tests", "courses", "pointCourses", "materials"].forEach(node => {
+    ["exams", "offers", "daily_mcqs", "tests", "courses", "pointCourses", "materials", "papers", "videos"].forEach(node => {
       fbDb.ref("content/" + node).on("value", snap => {
         const v = snap.val();
         state[node] = v ? Object.entries(v).map(([k, val]) => ({ ...val, id: val.id || k })) : [];
         if (state.currentUser && document.getElementById("modal-overlay").classList.contains("hidden")) {
           if (state.activeTab === "home" && !state.selectedExamId && (node === "offers" || node === "daily_mcqs" || node === "exams")) renderHome();
-          if (state.activeTab === "home" && state.selectedExamId && node === "tests") openExamDetail(state.selectedExamId);
+          if (state.activeTab === "home" && state.selectedExamId && (node === "tests" || node === "papers" || node === "videos")) openExamDetail(state.selectedExamId, state.examDetailTab);
           if (state.activeTab === "courses" && (node === "courses" || node === "pointCourses")) renderCourses();
           if (state.activeTab === "material" && node === "materials") renderMaterial();
         }
@@ -881,25 +887,89 @@ function renderHome() {
   if (window.lucide) lucide.createIcons();
 }
 
-// ==================== EXAM DETAIL & TESTS ====================
-function openExamDetail(examId) {
+// ==================== YOUTUBE VIDEO VIEWER HELPERS ====================
+function extractYoutubeId(rawUrl) {
+  if (!rawUrl) return "";
+  const u = String(rawUrl).trim();
+  const patterns = [
+    /[?&]v=([a-zA-Z0-9_-]{11})/,
+    /youtu\.be\/([a-zA-Z0-9_-]{11})/,
+    /youtube\.com\/live\/([a-zA-Z0-9_-]{11})/,
+    /youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/,
+    /youtube\.com\/shorts\/([a-zA-Z0-9_-]{11})/
+  ];
+  for (const re of patterns) {
+    const m = u.match(re);
+    if (m && m[1]) return m[1];
+  }
+  if (/^[a-zA-Z0-9_-]{11}$/.test(u)) return u;
+  return "";
+}
+
+function openYtViewer(title, rawUrl, isLive) {
+  const vid = extractYoutubeId(rawUrl);
+  const ov = document.getElementById("yt-viewer-overlay");
+  const frm = document.getElementById("yt-viewer-frame");
+  const ttl = document.getElementById("yt-viewer-title");
+  const liveBadge = document.getElementById("yt-viewer-live");
+  const ext = document.getElementById("yt-viewer-ext");
+  if (!ov || !frm) return;
+  if (!vid) {
+    showToast("અમાન્ય YouTube લિંક છે");
+    return;
+  }
+  if (ttl) ttl.textContent = title || "Video";
+  if (liveBadge) liveBadge.classList.toggle("hidden", !isLive);
+  if (ext) ext.href = rawUrl || ("https://www.youtube.com/watch?v=" + vid);
+  frm.src = "https://www.youtube.com/embed/" + vid + "?autoplay=1&rel=0&playsinline=1";
+  ov.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+}
+
+function closeYtViewer() {
+  const ov = document.getElementById("yt-viewer-overlay");
+  const frm = document.getElementById("yt-viewer-frame");
+  if (frm) frm.src = "";
+  if (ov) ov.classList.add("hidden");
+  document.body.style.overflow = "";
+}
+
+document.addEventListener("click", (e) => {
+  if (e.target && e.target.id === "yt-viewer-close") closeYtViewer();
+  const btn = e.target && e.target.closest ? e.target.closest("[data-open-yt]") : null;
+  if (btn) openYtViewer(btn.dataset.ytTitle || "Video", btn.dataset.openYt || "", btn.dataset.ytLive === "1");
+});
+
+// ==================== EXAM DETAIL & TESTS / PAPERS / VIDEOS / REPORT ====================
+function matchExamItem(item, examId) {
+  const ids = asArr(item.examIds);
+  if (ids.length) return ids.includes(examId);
+  return item.examId === examId;
+}
+
+function openExamDetail(examId, tabOverride) {
+  if (state.selectedExamId !== examId) {
+    state.examDetailTab = tabOverride || "tests";
+  } else if (tabOverride) {
+    state.examDetailTab = tabOverride;
+  }
+  const activeSec = state.examDetailTab || "tests";
   state.selectedExamId = examId;
   document.getElementById("tab-home").classList.add("hidden");
   const view = document.getElementById("view-exam-detail");
   view.classList.remove("hidden");
-  const _exList = state.exams.length ? state.exams : EXAMS; const ex = _exList.find(x => x.id === examId) || _exList[0];
-  const tests = state.tests.filter(t => {
-    const ids = asArr(t.examIds);
-    if (ids.length) return ids.includes(examId);
-    return t.examId === examId;
-  });
+  const _exList = state.exams.length ? state.exams : EXAMS;
+  const ex = _exList.find(x => x.id === examId) || _exList[0];
 
-  view.innerHTML = `
-    <div class="flex items-center gap-3">
-      <button id="back-to-home" type="button" class="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center shadow-sm"><i data-lucide="arrow-left" class="w-5 h-5"></i></button>
-      <div><h2 class="font-extrabold text-lg text-slate-900">${ex.name}</h2><p class="text-xs text-slate-500">${ex.sub}</p></div>
-    </div>
-    ${tests.length ? `
+  const tests = state.tests.filter(t => matchExamItem(t, examId));
+  const papers = state.papers.filter(p => matchExamItem(p, examId));
+  const videos = state.videos.filter(v => matchExamItem(v, examId));
+  const liveCount = videos.filter(v => v.isLive).length;
+  const cu = getCurrentUser();
+
+  let tabBody = "";
+  if (activeSec === "tests") {
+    tabBody = tests.length ? `
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         ${tests.map(t => `
           <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
@@ -916,70 +986,161 @@ function openExamDetail(examId) {
           </div>
         `).join("")}
       </div>
-    ` : `<div class="bg-white rounded-2xl p-6 text-center border border-dashed border-slate-300 text-xs text-slate-500">આ પરીક્ષા માટે હજી કોઈ ટેસ્ટ ઉમેરાયા નથી.</div>`}
-    <div class="bg-white rounded-2xl p-4 border border-dashed border-slate-300 space-y-2">
-      <div class="font-bold text-xs text-slate-500">બીજા સેક્શન (ટૂંક સમયમાં)</div>
-      <div class="grid grid-cols-3 gap-2 text-center text-xs text-slate-500 font-semibold">
-        <div class="p-3 rounded-xl bg-slate-50">📄 જૂના પેપર્સ</div>
-        <div class="p-3 rounded-xl bg-slate-50">🎥 વિડીયો</div>
-        <div class="p-3 rounded-xl bg-slate-50">📊 રિપોર્ટ</div>
+    ` : `<div class="bg-white rounded-2xl p-6 text-center border border-dashed border-slate-300 text-xs text-slate-500">આ પરીક્ષા માટે હજી કોઈ ટેસ્ટ ઉમેરાયા નથી.</div>`;
+  } else if (activeSec === "papers") {
+    tabBody = papers.length ? `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        ${papers.map(p => `
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                ${p.year ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">${p.year}</span>` : ""}
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${p.allowDownload ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}">${p.allowDownload ? "⬇ Download ON" : "🔒 View Only"}</span>
+              </div>
+              <h4 class="font-bold text-sm text-slate-900 mt-1.5 truncate">${p.title || "Old Paper"}</h4>
+              ${p.note ? `<p class="text-[11px] text-slate-500 mt-0.5 truncate">${p.note}</p>` : ""}
+            </div>
+            <button type="button" data-open-paper="${p.id}" class="px-3.5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold shrink-0">📄 વાંચો</button>
+          </div>
+        `).join("")}
       </div>
+    ` : `<div class="bg-white rounded-2xl p-6 text-center border border-dashed border-slate-300 text-xs text-slate-500">આ પરીક્ષા માટે હજી કોઈ જૂના પેપર્સ ઉમેરાયા નથી.<br><span class="text-[11px] text-slate-400">Admin Panel → 📄 Papers માંથી ઉમેરી શકો છો.</span></div>`;
+  } else if (activeSec === "videos") {
+    const sortedVids = [...videos].sort((a, b) => (b.isLive ? 1 : 0) - (a.isLive ? 1 : 0));
+    tabBody = sortedVids.length ? `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        ${sortedVids.map(v => {
+          const vid = extractYoutubeId(v.youtubeUrl || "");
+          const thumb = vid ? `https://img.youtube.com/vi/${vid}/hqdefault.jpg` : "";
+          return `
+            <div class="bg-white rounded-2xl overflow-hidden border ${v.isLive ? "border-rose-300 ring-1 ring-rose-200" : "border-slate-200"} shadow-sm flex flex-col">
+              <div class="relative aspect-video bg-slate-900 cursor-pointer" data-open-yt="${(v.youtubeUrl || "").replace(/"/g, "&quot;")}" data-yt-title="${(v.title || "Video").replace(/"/g, "&quot;")}" data-yt-live="${v.isLive ? "1" : "0"}">
+                ${thumb ? `<img src="${thumb}" alt="" class="w-full h-full object-cover opacity-90" loading="lazy">` : ""}
+                <div class="absolute inset-0 flex items-center justify-center bg-black/20">
+                  <div class="w-12 h-12 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-lg text-lg pl-0.5">▶</div>
+                </div>
+                <span class="absolute top-2 left-2 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${v.isLive ? "bg-rose-600 text-white animate-pulse" : "bg-black/75 text-white"}">${v.isLive ? "🔴 LIVE" : "🎥 Recorded"}</span>
+              </div>
+              <div class="p-3 flex items-center justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <h4 class="font-bold text-xs text-slate-900 line-clamp-2">${v.title || "Video Class"}</h4>
+                  ${v.note ? `<p class="text-[11px] text-slate-500 mt-0.5 truncate">${v.note}</p>` : ""}
+                </div>
+                <button type="button" data-open-yt="${(v.youtubeUrl || "").replace(/"/g, "&quot;")}" data-yt-title="${(v.title || "Video").replace(/"/g, "&quot;")}" data-yt-live="${v.isLive ? "1" : "0"}" class="px-3 py-2 rounded-xl ${v.isLive ? "bg-rose-600" : "bg-indigo-600"} text-white text-[11px] font-bold shrink-0">જુઓ</button>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    ` : `<div class="bg-white rounded-2xl p-6 text-center border border-dashed border-slate-300 text-xs text-slate-500">આ પરીક્ષા માટે હજી કોઈ વિડીયો ઉમેરાયા નથી.<br><span class="text-[11px] text-slate-400">Admin Panel → 🎥 Videos માંથી YouTube Live / Recorded લિંક ઉમેરી શકો છો.</span></div>`;
+  } else if (activeSec === "report") {
+    const myRes = [];
+    tests.forEach(t => {
+      const rMap = (state.testResults && state.testResults[t.id]) || {};
+      if (cu && rMap[cu.username]) {
+        myRes.push({ test: t, res: rMap[cu.username] });
+      }
+    });
+    const totalAttempted = myRes.length;
+    const avgPct = totalAttempted ? Math.round(myRes.reduce((s, x) => s + ((Number(x.res.correct || 0) / Math.max(1, Number(x.res.total || 1))) * 100), 0) / totalAttempted) : 0;
+    const bestPct = totalAttempted ? Math.max(...myRes.map(x => Math.round((Number(x.res.correct || 0) / Math.max(1, Number(x.res.total || 1))) * 100))) : 0;
+    const subStats = (cu && cu.stats) ? Object.entries(cu.stats).filter(([, st]) => st && ((Number(st.right)||0) + (Number(st.wrong)||0) > 0)) : [];
+
+    tabBody = `
+      <div class="space-y-3">
+        <div class="grid grid-cols-3 gap-2">
+          <div class="bg-white rounded-2xl p-3 border border-slate-200 text-center shadow-sm">
+            <div class="text-[10px] font-bold text-slate-500">આપેલા ટેસ્ટ</div>
+            <div class="text-xl font-extrabold text-indigo-600 mt-0.5">${totalAttempted}/${tests.length}</div>
+          </div>
+          <div class="bg-white rounded-2xl p-3 border border-slate-200 text-center shadow-sm">
+            <div class="text-[10px] font-bold text-slate-500">સરેરાશ ચોકસાઈ</div>
+            <div class="text-xl font-extrabold text-emerald-600 mt-0.5">${avgPct}%</div>
+          </div>
+          <div class="bg-white rounded-2xl p-3 border border-slate-200 text-center shadow-sm">
+            <div class="text-[10px] font-bold text-slate-500">બેસ્ટ સ્કોર</div>
+            <div class="text-xl font-extrabold text-amber-600 mt-0.5">${bestPct}%</div>
+          </div>
+        </div>
+        ${totalAttempted ? `
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+            <div class="font-bold text-xs text-slate-800">📝 તમારા ટેસ્ટ રિઝલ્ટ</div>
+            ${myRes.map(({ test: t, res: r }) => {
+              const pct = Math.round((Number(r.correct || 0) / Math.max(1, Number(r.total || 1))) * 100);
+              return `
+                <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                  <div class="min-w-0 flex-1">
+                    <div class="font-bold text-xs text-slate-800 truncate">${t.title}</div>
+                    <div class="text-[10px] text-slate-500 mt-0.5">✅ ${r.correct || 0}/${r.total || 0} • સ્કોર: <b>${r.score || 0}</b> • ${pct}%</div>
+                  </div>
+                  <button type="button" data-rank-test="${t.id}" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold shrink-0">🏆 Rank</button>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        ` : `<div class="bg-white rounded-2xl p-5 text-center border border-dashed border-slate-300 text-xs text-slate-500">આ પરીક્ષાનો રિપોર્ટ જોવા માટે ઓછામાં ઓછો 1 ટેસ્ટ આપો!</div>`}
+        ${subStats.length ? `
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2">
+            <div class="font-bold text-xs text-slate-800">📊 વિષયવાર નબળાઈ / મજબૂતાઈ</div>
+            ${subStats.map(([sub, st]) => {
+              const cor = Number(st.right || 0);
+              const tot = cor + Number(st.wrong || 0);
+              const p = tot ? Math.round((cor / tot) * 100) : 0;
+              const col = p >= 75 ? "bg-emerald-500" : (p >= 55 ? "bg-amber-500" : "bg-rose-500");
+              return `
+                <div class="space-y-1">
+                  <div class="flex justify-between text-[11px] font-bold text-slate-700"><span>${sub}</span><span>${p}% (${cor}/${tot})</span></div>
+                  <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full ${col} rounded-full" style="width:${p}%"></div></div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        ` : ""}
+      </div>
+    `;
+  }
+
+  const tabBtn = (id, label, countBadge) => {
+    const on = activeSec === id;
+    return `<button type="button" data-exam-sec="${id}" class="py-2.5 px-1.5 rounded-xl text-[11px] font-extrabold transition flex flex-col items-center justify-center gap-0.5 ${on ? "bg-indigo-600 text-white shadow-sm" : "bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200"}">
+      <span class="leading-tight text-center">${label}</span>
+      ${countBadge ? `<span class="text-[9px] px-1.5 py-0.2 rounded-full ${on ? "bg-white/20 text-white" : "bg-white text-slate-500 border border-slate-200"}">${countBadge}</span>` : ""}
+    </button>`;
+  };
+
+  view.innerHTML = `
+    <div class="flex items-center gap-3">
+      <button id="back-to-home" type="button" class="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center shadow-sm"><i data-lucide="arrow-left" class="w-5 h-5"></i></button>
+      <div><h2 class="font-extrabold text-lg text-slate-900">${ex.name}</h2><p class="text-xs text-slate-500">${ex.sub}</p></div>
     </div>
+
+    <div class="bg-white rounded-2xl p-2 border border-slate-200 shadow-sm grid grid-cols-4 gap-1.5">
+      ${tabBtn("tests", "📝 ટેસ્ટ", tests.length || "0")}
+      ${tabBtn("papers", "📄 જૂના પેપર્સ", papers.length || "0")}
+      ${tabBtn("videos", "🎥 વિડીયો", liveCount ? `🔴 ${liveCount} Live` : (videos.length || "0"))}
+      ${tabBtn("report", "📊 રિપોર્ટ", "")}
+    </div>
+
+    ${tabBody}
   `;
-  view.querySelector("#back-to-home").addEventListener("click", () => { state.selectedExamId = null; view.classList.add("hidden"); document.getElementById("tab-home").classList.remove("hidden"); renderHome(); });
+
+  view.querySelector("#back-to-home").addEventListener("click", () => {
+    state.selectedExamId = null;
+    view.classList.add("hidden");
+    document.getElementById("tab-home").classList.remove("hidden");
+    renderHome();
+  });
+  view.querySelectorAll("[data-exam-sec]").forEach(b => b.addEventListener("click", () => openExamDetail(examId, b.dataset.examSec)));
   view.querySelectorAll("[data-start-test]").forEach(b => b.addEventListener("click", () => launchTestModal(b.dataset.startTest, null)));
   view.querySelectorAll("[data-rank-test]").forEach(b => b.addEventListener("click", () => openTestRankingModal(b.dataset.rankTest)));
   view.querySelectorAll("[data-challenge-test]").forEach(b => b.addEventListener("click", () => postGroupChallenge(b.dataset.challengeTest)));
+  view.querySelectorAll("[data-open-paper]").forEach(b => b.addEventListener("click", () => {
+    const p = papers.find(x => x.id === b.dataset.openPaper);
+    if (p) openPdfViewer(p.title || "Old Paper", p.pdfUrl || p.url || "", !!p.allowDownload);
+  }));
   if (window.lucide) lucide.createIcons();
 }
 
-function openTestRankingModal(testId) {
-  const t = state.tests.find(x => x.id === testId);
-  const u = getCurrentUser();
-  if (!t) return;
-  if (t.rankingPublic === false) {
-    openModal("🏆 " + t.title + " — Ranking", `
-      <div class="text-center py-6 space-y-2">
-        <div class="text-3xl">⏳</div>
-        <div class="font-extrabold text-sm text-slate-800">Result Pending</div>
-        <p class="text-xs text-slate-500">આ ટેસ્ટનું રેન્કિંગ Admin દ્વારા જાહેર કર્યા પછી અહીં દેખાશે.</p>
-      </div>
-    `);
-    return;
-  }
-  const raw = (state.testResults && state.testResults[testId]) ? Object.values(state.testResults[testId]).filter(Boolean) : [];
-  const ranked = [...raw].sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0) || (Number(a.timeTakenSec) || 99999) - (Number(b.timeTakenSec) || 99999));
-  const fmtSec = s => {
-    const n = Math.max(0, Number(s) || 0);
-    return Math.floor(n / 60) + "m " + String(n % 60).padStart(2, "0") + "s";
-  };
-  const html = ranked.length ? `
-    <div class="space-y-2">
-      <div class="text-[11px] font-bold text-slate-500 flex justify-between">
-        <span>કુલ વિદ્યાર્થીઓ: ${ranked.length}</span>
-        <span>Score ↓ • સમય ↑</span>
-      </div>
-      ${ranked.map((r, i) => `
-        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border ${u && r.username === u.username ? "bg-indigo-50 border-indigo-300" : "bg-slate-50 border-slate-100"}">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="w-7 text-center text-xs font-extrabold shrink-0">${i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : "#" + (i + 1)}</span>
-            <div class="min-w-0">
-              <div class="text-xs font-bold text-slate-900 truncate">${r.name || r.username} ${u && r.username === u.username ? '<span class="text-[9px] text-indigo-600">(તમે)</span>' : ''}</div>
-              <div class="text-[10px] text-slate-500 truncate">@${r.username} • ${r.taluka || ""} • ⏱ ${fmtSec(r.timeTakenSec)}</div>
-            </div>
-          </div>
-          <div class="text-right shrink-0">
-            <div class="text-xs font-extrabold text-emerald-700">${r.score}/${r.total}</div>
-            <div class="text-[9px] text-slate-500">✅${r.correct || 0} ❌${r.wrong || 0}</div>
-          </div>
-        </div>
-      `).join("")}
-    </div>
-  ` : `<p class="text-xs text-slate-500 text-center py-6">હજી કોઈ વિદ્યાર્થીએ આ ટેસ્ટ આપ્યો નથી.</p>`;
-  openModal("🏆 " + t.title + " — Ranking", html);
-}
-
-let activeTestTimer = null;
 function launchTestModal(testId, chCtx) {
   const t = state.tests.find(x => x.id === testId);
   const u = getCurrentUser();
@@ -1198,9 +1359,221 @@ function getOrderStatus(itemType, itemId) {
 }
 
 // ==================== TAB 2: PAID COURSES & POINTS REWARD STORE ====================
+function getCourseFoldersArr(course) {
+  if (!course || !course.folders) return [];
+  const raw = Array.isArray(course.folders) ? course.folders : Object.values(course.folders);
+  return raw.filter(Boolean).map(f => ({
+    ...f,
+    items: f.items ? (Array.isArray(f.items) ? f.items.filter(Boolean) : Object.values(f.items).filter(Boolean)) : []
+  }));
+}
+
+function getCourseStats(course) {
+  const folders = getCourseFoldersArr(course);
+  let videos = 0, pdfs = 0, tests = 0, free = 0;
+  folders.forEach(f => {
+    f.items.forEach(it => {
+      if (it.type === "video" || it.type === "live") videos++;
+      else if (it.type === "pdf") pdfs++;
+      else if (it.type === "test") tests++;
+      if (it.isFree) free++;
+    });
+  });
+  return { folderCount: folders.length, videos, pdfs, tests, free, total: videos + pdfs + tests };
+}
+
+function renderCourseDetailView(el, course, kind, isUnlocked, isPending) {
+  const u = getCurrentUser();
+  const folders = getCourseFoldersArr(course);
+  const flt = state.courseDetailFilter || "all";
+  const st = getCourseStats(course);
+  const isPts = kind === "pointCourse";
+
+  el.innerHTML = `
+    <div class="space-y-3 pb-20">
+      <div class="flex items-center gap-2.5">
+        <button id="cd-back-btn" type="button" class="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="arrow-left" class="w-5 h-5"></i>
+        </button>
+        <div class="min-w-0 flex-1">
+          <h2 class="font-extrabold text-base text-slate-900 truncate">${course.title}</h2>
+          <p class="text-[11px] text-slate-500 truncate">${course.exam || "COURSE"} • ${course.instructor || "StudentFlow Team"}</p>
+        </div>
+        <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${isUnlocked ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-800 border border-amber-200"}">${isUnlocked ? "✅ Unlocked" : "🔒 Locked"}</span>
+      </div>
+
+      <div class="rounded-3xl overflow-hidden shadow-sm border border-slate-200">
+        <div class="bg-gradient-to-r ${isPts ? "from-amber-500 to-orange-500" : (course.color || "from-indigo-600 to-blue-600")} p-4 text-white">
+          <div class="flex items-center justify-between gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-white/25 text-[10px] font-bold">${course.exam || "COURSE"}</span>
+            <span class="text-[11px] font-bold text-white/90">📁 ${st.folderCount} ફોલ્ડર • ${st.total} આઈટમ</span>
+          </div>
+          <h3 class="font-extrabold text-lg mt-2">${course.title}</h3>
+          <div class="flex flex-wrap gap-1.5 mt-2.5 text-[10px] font-bold">
+            <span class="px-2 py-0.5 rounded-full bg-white/20">🎥 ${st.videos} વિડીયો</span>
+            <span class="px-2 py-0.5 rounded-full bg-white/20">📄 ${st.pdfs} PDF</span>
+            ${st.tests ? `<span class="px-2 py-0.5 rounded-full bg-white/20">📝 ${st.tests} ટેસ્ટ</span>` : ""}
+            ${!isUnlocked && st.free ? `<span class="px-2 py-0.5 rounded-full bg-emerald-400/90 text-slate-950">🆓 ${st.free} Free Demo</span>` : ""}
+          </div>
+        </div>
+        ${!isUnlocked ? `
+          <div class="bg-amber-50 px-4 py-2.5 flex items-center justify-between gap-2 border-t border-amber-200">
+            <span class="text-[11px] font-bold text-amber-900">🔒 બધી ફાઈલો અને વિડીયો જોવા માટે કોર્સ ${isPts ? "અનલોક" : "ખરીદો"} કરો.</span>
+          </div>
+        ` : ""}
+      </div>
+
+      <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        ${[
+          ["all", "બધું"],
+          ["video", "🎥 વિડીયો"],
+          ["pdf", "📄 PDF"],
+          ["test", "📝 ટેસ્ટ"]
+        ].map(([id, label]) => `
+          <button type="button" data-cd-flt="${id}" class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 ${flt === id ? "bg-indigo-600 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200"}">${label}</button>
+        `).join("")}
+      </div>
+
+      <div class="space-y-2.5">
+        ${folders.length ? folders.map((f, fIdx) => {
+          const items = f.items.filter(it => {
+            if (flt === "all") return true;
+            if (flt === "video") return it.type === "video" || it.type === "live";
+            return it.type === flt;
+          });
+          if (flt !== "all" && !items.length) return "";
+          const fVid = f.items.filter(i => i.type === "video" || i.type === "live").length;
+          const fPdf = f.items.filter(i => i.type === "pdf").length;
+          const fTst = f.items.filter(i => i.type === "test").length;
+          return `
+            <details ${fIdx === 0 || flt !== "all" ? "open" : ""} class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden group">
+              <summary class="px-4 py-3 flex items-center justify-between gap-2 cursor-pointer list-none bg-slate-50/70">
+                <div class="min-w-0 flex items-center gap-2.5">
+                  <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-base shrink-0">📁</div>
+                  <div class="min-w-0">
+                    <div class="font-extrabold text-sm text-slate-900 truncate">${f.name || "Folder"}</div>
+                    <div class="text-[10px] text-slate-500 font-semibold">${[fVid ? `${fVid} વિડીયો` : "", fPdf ? `${fPdf} PDF` : "", fTst ? `${fTst} ટેસ્ટ` : ""].filter(Boolean).join(" • ") || "ખાલી ફોલ્ડર"}</div>
+                  </div>
+                </div>
+                <span class="text-xs font-bold text-slate-400 shrink-0">${isUnlocked ? "▼" : "🔒"}</span>
+              </summary>
+              <div class="p-2.5 space-y-2 border-t border-slate-100">
+                ${items.length ? items.map((it, iIdx) => {
+                  const canOpen = isUnlocked || Boolean(it.isFree);
+                  const isLive = it.type === "live" || it.isLive;
+                  const icon = it.type === "pdf" ? "📄" : (it.type === "test" ? "📝" : (isLive ? "🔴" : "🎥"));
+                  const badge = !canOpen
+                    ? `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">🔒 Locked</span>`
+                    : (it.isFree && !isUnlocked
+                      ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">🆓 Free</span>`
+                      : (isLive
+                        ? `<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold animate-pulse">LIVE</span>`
+                        : (it.type === "pdf" ? `<span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[10px] font-bold">${it.allowDownload ? "⬇ PDF" : "🔒 View Only"}</span>` : `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold">ખોલો</span>`)));
+                  return `
+                    <button type="button" data-cd-open="${fIdx}:${iIdx}" data-cd-can="${canOpen ? "1" : "0"}" data-cd-type="${it.type || "pdf"}" data-cd-url="${(it.url || "").replace(/"/g, "&quot;")}" data-cd-title="${(it.title || "Item").replace(/"/g, "&quot;")}" data-cd-live="${isLive ? "1" : "0"}" data-cd-dl="${it.allowDownload ? "1" : "0"}" data-cd-test="${it.testId || ""}" class="w-full text-left p-2.5 rounded-xl border ${canOpen ? "bg-white border-slate-200 hover:border-indigo-300" : "bg-slate-50 border-slate-200/80 opacity-85"} flex items-center justify-between gap-2.5 transition">
+                      <div class="min-w-0 flex items-center gap-2.5 flex-1">
+                        <div class="w-9 h-9 rounded-xl ${canOpen ? (isLive ? "bg-rose-50 text-rose-600" : "bg-indigo-50 text-indigo-600") : "bg-slate-200 text-slate-500"} flex items-center justify-center text-sm shrink-0">${canOpen ? icon : "🔒"}</div>
+                        <div class="min-w-0 flex-1">
+                          <div class="font-bold text-xs text-slate-900 truncate">${it.title || "Untitled"}</div>
+                          <div class="text-[10px] text-slate-500 mt-0.5">${it.type === "pdf" ? "PDF નોટ્સ" : (it.type === "test" ? "Mock Test" : (isLive ? "YouTube Live ક્લાસ" : "YouTube વિડીયો"))}${it.note ? ` • ${it.note}` : ""}</div>
+                        </div>
+                      </div>
+                      <div class="shrink-0">${badge}</div>
+                    </button>
+                  `;
+                }).join("") : `<p class="text-xs text-slate-400 text-center py-3">આ ફોલ્ડરમાં હજી કોઈ ફાઈલ ઉમેરાઈ નથી.</p>`}
+              </div>
+            </details>
+          `;
+        }).join("") : `<div class="bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300 text-xs text-slate-500">આ કોર્સમાં હજી કોઈ ફોલ્ડર ઉમેરાયા નથી.<br><span class="text-[11px] text-slate-400">Admin Panel → 📂 કન્ટેન્ટ માંથી ફોલ્ડર, PDF અને વિડીયો ઉમેરી શકો છો.</span></div>`}
+      </div>
+
+      ${!isUnlocked ? `
+        <div class="fixed bottom-[68px] left-0 right-0 z-30 px-4 pointer-events-none">
+          <div class="max-w-lg mx-auto bg-white/95 backdrop-blur border border-slate-200 rounded-2xl p-3 shadow-xl flex items-center justify-between gap-3 pointer-events-auto">
+            <div>
+              <div class="text-[10px] font-bold text-slate-500">${isPts ? "Reward Unlock" : "Full Batch Access"}</div>
+              <div class="text-base font-extrabold ${isPts ? "text-amber-600" : "text-slate-900"}">${isPts ? `⭐ ${Number(course.pointsCost)||0} Pts` : `₹${course.price}`}</div>
+            </div>
+            ${isPending
+              ? `<span class="px-4 py-2.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-300 text-xs font-extrabold">⏳ Wait for Approval</span>`
+              : `<button id="cd-buy-now" type="button" class="px-5 py-2.5 rounded-xl ${isPts ? "bg-amber-500 text-slate-950" : "bg-indigo-600 text-white"} text-xs font-extrabold shadow">${isPts ? "⭐ અનલોક કરો" : "🔒 QR થી ખરીદો"}</button>`
+            }
+          </div>
+        </div>
+      ` : ""}
+    </div>
+  `;
+
+  el.querySelector("#cd-back-btn").addEventListener("click", () => {
+    state.activeCourseId = null;
+    state.courseDetailFilter = "all";
+    renderCourses();
+  });
+  el.querySelectorAll("[data-cd-flt]").forEach(b => b.addEventListener("click", () => {
+    state.courseDetailFilter = b.dataset.cdFlt;
+    renderCourses();
+  }));
+  el.querySelectorAll("[data-cd-open]").forEach(b => b.addEventListener("click", () => {
+    if (b.dataset.cdCan !== "1") {
+      showToast("🔒 આ ફાઈલ જોવા માટે પહેલા કોર્સ ખરીદો / અનલોક કરો!", "error");
+      return;
+    }
+    const type = b.dataset.cdType;
+    const title = b.dataset.cdTitle;
+    const url = b.dataset.cdUrl;
+    if (type === "pdf") {
+      if (!url) { showToast("PDF લિંક ઉપલબ્ધ નથી", "error"); return; }
+      openPdfViewer(title, url, b.dataset.cdDl === "1");
+    } else if (type === "video" || type === "live") {
+      if (!url) { showToast("YouTube લિંક ઉપલબ્ધ નથી", "error"); return; }
+      openYtViewer(title, url, b.dataset.cdLive === "1");
+    } else if (type === "test") {
+      const tid = b.dataset.cdTest;
+      if (tid) launchTestModal(tid, null);
+      else showToast("ટેસ્ટ લિંક ઉપલબ્ધ નથી", "error");
+    }
+  }));
+  const buyBtn = el.querySelector("#cd-buy-now");
+  if (buyBtn) buyBtn.addEventListener("click", () => {
+    if (isPts) {
+      if (!u) return;
+      const cost = Number(course.pointsCost) || 0;
+      if ((u.points || 0) < cost) { showToast(`તમારી પાસે પૂરતા પોઈન્ટ્સ નથી! જરૂરી: ${cost} Pts`, "error"); return; }
+      u.points = (u.points || 0) - cost;
+      u.unlockedPointCourses = asArr(u.unlockedPointCourses);
+      if (!u.unlockedPointCourses.includes(course.id)) u.unlockedPointCourses.push(course.id);
+      saveUser(u); updateHeader(); celebrate(); showToast(`🎉 ${course.title} અનલોક થઈ ગયો!`); renderCourses();
+    } else {
+      openPaymentOrderModal("course", course);
+    }
+  });
+  if (window.lucide) lucide.createIcons();
+}
+
 function renderCourses() {
   const el = document.getElementById("tab-courses");
   const u = getCurrentUser();
+
+  if (state.activeCourseId) {
+    if (state.activeCourseKind === "pointCourse") {
+      const pc = state.pointCourses.find(x => x.id === state.activeCourseId);
+      if (pc) {
+        const unlocked = u && asArr(u.unlockedPointCourses).includes(pc.id);
+        renderCourseDetailView(el, pc, "pointCourse", unlocked, false);
+        return;
+      }
+    } else {
+      const c = state.courses.find(x => x.id === state.activeCourseId);
+      if (c) {
+        const st = getOrderStatus("course", c.id);
+        renderCourseDetailView(el, c, "course", st === "approved", st === "pending");
+        return;
+      }
+    }
+    state.activeCourseId = null;
+  }
+
   const isPtsTab = state.courseTab === "points";
   const cats = ["All", "TET", "TAT", "CCE", "GPSC"];
   const paidList = state.courseFilter === "All" ? state.courses : state.courses.filter(c => (c.exam || "").toUpperCase().includes(state.courseFilter));
@@ -1226,23 +1599,36 @@ function renderCourses() {
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         ${paidList.map(c => {
           const st = getOrderStatus("course", c.id);
+          const cs = getCourseStats(c);
           return `
             <div class="bg-white rounded-3xl overflow-hidden shadow-sm border border-slate-200 flex flex-col justify-between">
-              <div class="bg-gradient-to-r ${c.color || "from-indigo-600 to-blue-600"} p-4 text-white">
-                <span class="px-2 py-0.5 rounded-md bg-white/25 text-[10px] font-bold">${c.exam || "COURSE"}</span>
+              <div data-open-course="${c.id}" data-open-kind="course" class="bg-gradient-to-r ${c.color || "from-indigo-600 to-blue-600"} p-4 text-white cursor-pointer">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="px-2 py-0.5 rounded-md bg-white/25 text-[10px] font-bold">${c.exam || "COURSE"}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-black/25 text-[10px] font-bold">${st === "approved" ? "🔓 ખરીદેલ" : "🔒 Locked"}</span>
+                </div>
                 <h3 class="font-extrabold text-base mt-2">${c.title}</h3>
                 <p class="text-[11px] text-white/85">${c.instructor || "StudentFlow Team"}</p>
               </div>
               <div class="p-4 space-y-3">
+                ${cs.total ? `<div class="flex flex-wrap gap-1.5 text-[10px] font-bold text-slate-600">
+                  <span class="px-2 py-0.5 rounded-lg bg-slate-100">📁 ${cs.folderCount} ફોલ્ડર</span>
+                  ${cs.videos ? `<span class="px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700">🎥 ${cs.videos}</span>` : ""}
+                  ${cs.pdfs ? `<span class="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-700">📄 ${cs.pdfs}</span>` : ""}
+                  ${cs.tests ? `<span class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700">📝 ${cs.tests}</span>` : ""}
+                </div>` : ""}
                 <ul class="space-y-1 text-xs text-slate-600">${(c.features || []).map(f => `<li>✔ ${f}</li>`).join("")}</ul>
                 <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                   <div><span class="text-lg font-extrabold text-slate-900">₹${c.price}</span>${c.oldPrice ? `<span class="text-xs text-slate-400 line-through ml-1">₹${c.oldPrice}</span>` : ""}</div>
-                  ${st === "approved"
-                    ? `<span class="px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-700 font-bold text-xs border border-emerald-200">✅ ખરીદેલ છે</span>`
-                    : st === "pending"
-                      ? `<span class="px-3 py-2 rounded-xl bg-amber-50 text-amber-800 font-bold text-[11px] border border-amber-300">⏳ Wait for Approval</span>`
-                      : `<button data-buy-course="${c.id}" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs">QR થી ખરીદો</button>`
-                  }
+                  <div class="flex items-center gap-1.5">
+                    <button data-open-course="${c.id}" data-open-kind="course" type="button" class="px-3 py-2 rounded-xl ${st === "approved" ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-700 border border-slate-200"} font-bold text-xs">${st === "approved" ? "📂 ખોલો" : "🔒 જુઓ"}</button>
+                    ${st === "approved"
+                      ? ``
+                      : st === "pending"
+                        ? `<span class="px-2.5 py-2 rounded-xl bg-amber-50 text-amber-800 font-bold text-[10px] border border-amber-300">⏳ Approval</span>`
+                        : `<button data-buy-course="${c.id}" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs">QR થી ખરીદો</button>`
+                    }
+                  </div>
                 </div>
               </div>
             </div>`;
@@ -1254,20 +1640,29 @@ function renderCourses() {
         ${ptsList.map(pc => {
           const unlocked = u && asArr(u.unlockedPointCourses).includes(pc.id);
           const cost = Number(pc.pointsCost) || 0;
+          const cs = getCourseStats(pc);
           return `
             <div class="bg-white rounded-3xl overflow-hidden shadow-sm border border-amber-200 flex flex-col justify-between">
-              <div class="bg-gradient-to-r from-amber-500 to-orange-500 p-4 text-white">
-                <span class="px-2 py-0.5 rounded-md bg-white/25 text-[10px] font-bold">${pc.exam || "REWARD"}</span>
+              <div data-open-course="${pc.id}" data-open-kind="pointCourse" class="bg-gradient-to-r from-amber-500 to-orange-500 p-4 text-white cursor-pointer">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="px-2 py-0.5 rounded-md bg-white/25 text-[10px] font-bold">${pc.exam || "REWARD"}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-black/25 text-[10px] font-bold">${unlocked ? "🔓 અનલોક" : "🔒 Locked"}</span>
+                </div>
                 <h3 class="font-extrabold text-base mt-2">${pc.title}</h3>
               </div>
               <div class="p-4 space-y-3">
+                ${cs.total ? `<div class="flex flex-wrap gap-1.5 text-[10px] font-bold text-slate-600">
+                  <span class="px-2 py-0.5 rounded-lg bg-slate-100">📁 ${cs.folderCount} ફોલ્ડર</span>
+                  ${cs.videos ? `<span class="px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700">🎥 ${cs.videos}</span>` : ""}
+                  ${cs.pdfs ? `<span class="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-700">📄 ${cs.pdfs}</span>` : ""}
+                </div>` : ""}
                 <p class="text-xs text-slate-600">${pc.desc || ""}</p>
                 <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                   <span class="text-base font-extrabold text-amber-600">⭐ ${cost} Pts</span>
-                  ${unlocked
-                    ? `<button data-open-pc="${pc.id}" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">ખોલો ✅</button>`
-                    : `<button data-unlock-pc="${pc.id}" type="button" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs">અનલોક કરો</button>`
-                  }
+                  <div class="flex items-center gap-1.5">
+                    <button data-open-course="${pc.id}" data-open-kind="pointCourse" type="button" class="px-3 py-2 rounded-xl ${unlocked ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-700 border border-slate-200"} font-bold text-xs">${unlocked ? "📂 ખોલો" : "🔒 જુઓ"}</button>
+                    ${unlocked ? `` : `<button data-unlock-pc="${pc.id}" type="button" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs">અનલોક કરો</button>`}
+                  </div>
                 </div>
               </div>
             </div>`;
@@ -1277,6 +1672,12 @@ function renderCourses() {
   `;
   el.querySelectorAll("[data-ctab]").forEach(b => b.addEventListener("click", () => { state.courseTab = b.dataset.ctab; renderCourses(); }));
   el.querySelectorAll("[data-cf]").forEach(b => b.addEventListener("click", () => { state.courseFilter = b.dataset.cf; renderCourses(); }));
+  el.querySelectorAll("[data-open-course]").forEach(b => b.addEventListener("click", () => {
+    state.activeCourseId = b.dataset.openCourse;
+    state.activeCourseKind = b.dataset.openKind || "course";
+    state.courseDetailFilter = "all";
+    renderCourses();
+  }));
   el.querySelectorAll("[data-buy-course]").forEach(b => b.addEventListener("click", () => {
     const c = state.courses.find(x => x.id === b.dataset.buyCourse);
     if (c) openPaymentOrderModal("course", c);
@@ -1291,12 +1692,6 @@ function renderCourses() {
     u.unlockedPointCourses = asArr(u.unlockedPointCourses);
     if (!u.unlockedPointCourses.includes(pc.id)) u.unlockedPointCourses.push(pc.id);
     saveUser(u); updateHeader(); celebrate(); showToast(`🎉 ${pc.title} અનલોક થઈ ગયો!`); renderCourses();
-  }));
-  el.querySelectorAll("[data-open-pc]").forEach(b => b.addEventListener("click", () => {
-    const pc = state.pointCourses.find(x => x.id === b.dataset.openPc);
-    if (!pc) return;
-    if (pc.url) openPdfViewer(pc.title, pc.url, Boolean(pc.allowDownload));
-    else openModal(pc.title, `<div class="text-center space-y-2"><p class="text-xs text-slate-600">${pc.desc || ""}</p><p class="text-[10px] text-slate-400 pt-2">© StudentFlow</p></div>`);
   }));
 }
 
@@ -1503,31 +1898,6 @@ function renderProfile() {
     </div>
 
     <!-- BOOKMARKS & WEAKNESS REPORT -->
-    <div class="bg-white rounded-3xl p-4 border border-slate-200 shadow-sm space-y-3">
-      <div class="flex items-center justify-between gap-2">
-        <h3 class="font-extrabold text-sm text-slate-900">📌 બુકમાર્ક્સ &amp; વીકનેસ રિપોર્ટ</h3>
-        <button id="open-bookmarks-btn" type="button" class="px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">⭐ Saved (${asArr(u.bookmarks).length})</button>
-      </div>
-      ${(() => {
-        const entries = Object.entries(u.stats || {}).filter(([,v]) => (v.right||0)+(v.wrong||0) > 0);
-        if (!entries.length) return `<p class="text-xs text-slate-400">Daily MCQ અથવા Mock Test આપ્યા પછી વિષયવાર ચોકસાઈ અહીં દેખાશે.</p>`;
-        return `<div class="space-y-2">${entries.map(([k, v]) => {
-          const tot = (Number(v.right)||0) + (Number(v.wrong)||0);
-          const pct = Math.round(((Number(v.right)||0) / tot) * 100);
-          const weak = pct < 60;
-          return `
-            <div class="space-y-1">
-              <div class="flex justify-between text-[11px] font-bold">
-                <span class="text-slate-700">${k} ${weak ? '<span class="text-rose-600">(મહેનત જરૂરી)</span>' : '<span class="text-emerald-600">(Strong)</span>'}</span>
-                <span class="${weak?'text-rose-600':'text-emerald-700'}">${pct}% (${v.right}/${tot})</span>
-              </div>
-              <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${weak?'bg-rose-500':'bg-emerald-500'}" style="width:${pct}%"></div></div>
-            </div>`;
-        }).join("")}</div>`;
-      })()}
-    </div>
-
-    <!-- FRIEND REQUESTS, FRIENDS LIST & SEARCH -->
     <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200 space-y-3">
       <h3 class="font-extrabold text-sm text-slate-900">👥 મિત્રો &amp; Friend Requests</h3>
 
@@ -2012,6 +2382,23 @@ document.addEventListener("DOMContentLoaded", () => {
 </script>
 
 <!-- ==================== IN-APP VIEW-ONLY PDF VIEWER ==================== -->
+<!-- ==================== IN-APP YOUTUBE VIDEO PLAYER ==================== -->
+<div id="yt-viewer-overlay" class="hidden fixed inset-0 z-[95] bg-slate-950/95 flex flex-col">
+  <div class="flex items-center justify-between gap-2 px-3 py-2.5 bg-slate-900 border-b border-slate-800 shrink-0">
+    <button id="yt-viewer-close" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold shrink-0">← પાછા</button>
+    <div class="flex-1 min-w-0 flex items-center justify-center gap-1.5">
+      <span id="yt-viewer-live" class="hidden px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold animate-pulse shrink-0">🔴 LIVE</span>
+      <span id="yt-viewer-title" class="text-white text-xs font-bold truncate">Video</span>
+    </div>
+    <a id="yt-viewer-ext" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold shrink-0">YouTube ↗</a>
+  </div>
+  <div class="flex-1 flex items-center justify-center p-2 sm:p-6">
+    <div class="w-full max-w-4xl aspect-video bg-black rounded-2xl overflow-hidden shadow-2xl border border-slate-800">
+      <iframe id="yt-viewer-frame" class="w-full h-full border-0" src="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    </div>
+  </div>
+</div>
+
 <div id="pdf-viewer-overlay" oncontextmenu="return false" class="hidden fixed inset-0 z-[90] bg-slate-950 flex flex-col select-none">
   <div class="bg-slate-900 text-white px-3 py-2.5 flex items-center justify-between gap-2 border-b border-white/10 shrink-0">
     <button id="pdf-close-btn" type="button" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold shrink-0">← પાછા</button>

@@ -1,4 +1,4 @@
-const CACHE_NAME = "studentflow-pwa-v6";
+const CACHE_NAME = "studentflow-pwa-v8";
 const SHELL_ASSETS = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", event => {
