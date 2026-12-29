@@ -440,7 +440,7 @@ function initFirebase() {
     ["exams", "offers", "daily_mcqs", "tests", "courses", "pointCourses", "materials", "papers", "videos"].forEach(node => {
       fbDb.ref("content/" + node).on("value", snap => {
         const v = snap.val();
-        state[node] = v ? Object.entries(v).map(([k, val]) => ({ ...val, id: val.id || k })) : [];
+        state[node] = v ? Object.entries(v).map(([k, val]) => ({ ...val, _key: k, id: val.id || k, ...(node === "tests" ? { questions: asArr(val && val.questions) } : {}) })) : [];
         if (state.currentUser && document.getElementById("modal-overlay").classList.contains("hidden")) {
           if (state.activeTab === "home" && !state.selectedExamId && (node === "offers" || node === "daily_mcqs" || node === "exams")) renderHome();
           if (state.activeTab === "home" && state.selectedExamId && (node === "tests" || node === "papers" || node === "videos")) openExamDetail(state.selectedExamId, state.examDetailTab);
@@ -926,9 +926,24 @@ function openYtViewer(title, rawUrl, isLive) {
   document.body.style.overflow = "hidden";
 }
 
+function toggleYtRotate(forceOff) {
+  const ov = document.getElementById("yt-viewer-overlay");
+  if (!ov) return;
+  const shouldRotate = forceOff ? false : !ov.classList.contains("yt-rotated");
+  ov.classList.toggle("yt-rotated", shouldRotate);
+  try {
+    if (shouldRotate && screen.orientation && screen.orientation.lock) {
+      screen.orientation.lock("landscape").catch(() => {});
+    } else if (!shouldRotate && screen.orientation && screen.orientation.unlock) {
+      screen.orientation.unlock();
+    }
+  } catch (e) {}
+}
+
 function closeYtViewer() {
   const ov = document.getElementById("yt-viewer-overlay");
   const frm = document.getElementById("yt-viewer-frame");
+  toggleYtRotate(true);
   if (frm) frm.src = "";
   if (ov) ov.classList.add("hidden");
   document.body.style.overflow = "";
@@ -936,6 +951,8 @@ function closeYtViewer() {
 
 document.addEventListener("click", (e) => {
   if (e.target && e.target.id === "yt-viewer-close") closeYtViewer();
+  if (e.target && e.target.id === "yt-viewer-rotate") toggleYtRotate(false);
+  if (e.target && e.target.id === "yt-unrotate-fab") toggleYtRotate(true);
   const btn = e.target && e.target.closest ? e.target.closest("[data-open-yt]") : null;
   if (btn) openYtViewer(btn.dataset.ytTitle || "Video", btn.dataset.openYt || "", btn.dataset.ytLive === "1");
 });
@@ -1141,10 +1158,16 @@ function openExamDetail(examId, tabOverride) {
   if (window.lucide) lucide.createIcons();
 }
 
-function launchTestModal(testId, chCtx) {
-  const t = state.tests.find(x => x.id === testId);
+function launchTestModal(testId, chCtx, fallbackTitle) {
+  const tid = String(testId || "").trim();
+  const ft = String(fallbackTitle || "").trim().toLowerCase();
+  let t = state.tests.find(x => String(x.id || "").trim() === tid || String(x._key || "").trim() === tid);
+  if (!t && ft) t = state.tests.find(x => String(x.title || "").trim().toLowerCase() === ft);
   const u = getCurrentUser();
-  if (!t || !u || !(t.questions || []).length) return;
+  if (!u) { showToast("પહેલા લોગિન કરો!", "error"); return; }
+  if (!t) { showToast("ટેસ્ટ મળ્યો નથી — Admin માં ફરીથી લિંક કરો", "error"); return; }
+  t = { ...t, questions: asArr(t.questions) };
+  if (!t.questions.length) { showToast("આ ટેસ્ટમાં હજી પ્રશ્નો ઉમેરાયા નથી", "error"); return; }
   if (activeTestTimer) { clearInterval(activeTestTimer); activeTestTimer = null; }
   let idx = 0; let answers = {}; let submitted = false;
   const totalDurationSec = Math.max(60, (Number(t.durationMin) || 15) * 60);
@@ -1359,27 +1382,119 @@ function getOrderStatus(itemType, itemId) {
 }
 
 // ==================== TAB 2: PAID COURSES & POINTS REWARD STORE ====================
-function getCourseFoldersArr(course) {
-  if (!course || !course.folders) return [];
-  const raw = Array.isArray(course.folders) ? course.folders : Object.values(course.folders);
+function normalizeFolderTree(rawFolders) {
+  if (!rawFolders) return [];
+  const raw = Array.isArray(rawFolders) ? rawFolders : Object.values(rawFolders);
   return raw.filter(Boolean).map(f => ({
     ...f,
-    items: f.items ? (Array.isArray(f.items) ? f.items.filter(Boolean) : Object.values(f.items).filter(Boolean)) : []
+    items: f.items ? (Array.isArray(f.items) ? f.items.filter(Boolean) : Object.values(f.items).filter(Boolean)) : [],
+    subfolders: normalizeFolderTree(f.subfolders)
   }));
 }
 
-function getCourseStats(course) {
-  const folders = getCourseFoldersArr(course);
-  let videos = 0, pdfs = 0, tests = 0, free = 0;
-  folders.forEach(f => {
-    f.items.forEach(it => {
+function getCourseFoldersArr(course) {
+  return normalizeFolderTree(course && course.folders);
+}
+
+function countFolderStats(folders) {
+  let folderCount = 0, videos = 0, pdfs = 0, tests = 0, free = 0;
+  (folders || []).forEach(f => {
+    folderCount++;
+    (f.items || []).forEach(it => {
       if (it.type === "video" || it.type === "live") videos++;
       else if (it.type === "pdf") pdfs++;
       else if (it.type === "test") tests++;
       if (it.isFree) free++;
     });
+    const sub = countFolderStats(f.subfolders);
+    folderCount += sub.folderCount;
+    videos += sub.videos;
+    pdfs += sub.pdfs;
+    tests += sub.tests;
+    free += sub.free;
   });
-  return { folderCount: folders.length, videos, pdfs, tests, free, total: videos + pdfs + tests };
+  return { folderCount, videos, pdfs, tests, free, total: videos + pdfs + tests };
+}
+
+function getCourseStats(course) {
+  return countFolderStats(getCourseFoldersArr(course));
+}
+
+function renderFolderAccordionHtml(folders, flt, isUnlocked, depth, pathPrefix) {
+  const borderColors = ["border-indigo-200", "border-teal-200", "border-amber-200", "border-rose-200"];
+  const iconBgs = ["bg-indigo-50 text-indigo-600", "bg-teal-50 text-teal-600", "bg-amber-50 text-amber-600", "bg-rose-50 text-rose-600"];
+  const bc = borderColors[depth % borderColors.length];
+  const ib = iconBgs[depth % iconBgs.length];
+
+  return (folders || []).map((f, fIdx) => {
+    const fPath = pathPrefix ? `${pathPrefix}.${fIdx}` : `${fIdx}`;
+    const fs = countFolderStats([f]);
+    const items = (f.items || []).filter(it => {
+      if (flt === "all") return true;
+      if (flt === "video") return it.type === "video" || it.type === "live";
+      return it.type === flt;
+    });
+    const subHtml = renderFolderAccordionHtml(f.subfolders || [], flt, isUnlocked, depth + 1, fPath);
+    if (flt !== "all" && !items.length && !subHtml.trim()) return "";
+
+    const summaryTxt = [
+      f.subfolders && f.subfolders.length ? `${f.subfolders.length} સબ-ફોલ્ડર` : "",
+      fs.videos ? `${fs.videos} વિડીયો` : "",
+      fs.pdfs ? `${fs.pdfs} PDF` : "",
+      fs.tests ? `${fs.tests} ટેસ્ટ` : ""
+    ].filter(Boolean).join(" • ") || "ખાલી ફોલ્ડર";
+
+    const itemsHtml = items.map((it, iIdx) => {
+      const canOpen = isUnlocked || Boolean(it.isFree);
+      const isLive = it.type === "live" || it.isLive;
+      const icon = it.type === "pdf" ? "📄" : (it.type === "test" ? "📝" : (isLive ? "🔴" : "🎥"));
+      let subLabel = it.type === "pdf" ? "PDF નોટ્સ" : (it.type === "test" ? "Mock Test" : (isLive ? "YouTube Live ક્લાસ" : "YouTube વિડીયો"));
+      if (it.type === "test") {
+        const matched = state.tests.find(x => String(x.id||"").trim() === String(it.testId||"").trim() || String(x._key||"").trim() === String(it.testId||"").trim() || String(x.title||"").trim().toLowerCase() === String(it.title||"").trim().toLowerCase());
+        if (matched) subLabel = `${asArr(matched.questions).length} પ્રશ્નો • ${matched.durationMin || 15} મિનિટ`;
+      }
+      const badge = !canOpen
+        ? `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">🔒 Locked</span>`
+        : (it.isFree && !isUnlocked
+          ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">🆓 Free</span>`
+          : (isLive
+            ? `<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold animate-pulse">LIVE</span>`
+            : (it.type === "pdf" ? `<span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[10px] font-bold">${it.allowDownload ? "⬇ PDF" : "🔒 View Only"}</span>` : `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold">${it.type === "test" ? "શરૂ કરો" : "ખોલો"}</span>`)));
+
+      return `
+        <button type="button" data-cd-open="${fPath}:${iIdx}" data-cd-can="${canOpen ? "1" : "0"}" data-cd-type="${it.type || "pdf"}" data-cd-url="${(it.url || "").replace(/"/g, "&quot;")}" data-cd-title="${(it.title || "Item").replace(/"/g, "&quot;")}" data-cd-live="${isLive ? "1" : "0"}" data-cd-dl="${it.allowDownload ? "1" : "0"}" data-cd-test="${(it.testId || "").replace(/"/g, "&quot;")}" data-cd-test-title="${(it.testTitle || it.title || "").replace(/"/g, "&quot;")}" class="w-full text-left p-2.5 rounded-xl border ${canOpen ? "bg-white border-slate-200 hover:border-indigo-300" : "bg-slate-50 border-slate-200/80 opacity-85"} flex items-center justify-between gap-2.5 transition">
+          <div class="min-w-0 flex items-center gap-2.5 flex-1">
+            <div class="w-9 h-9 rounded-xl ${canOpen ? (isLive ? "bg-rose-50 text-rose-600" : "bg-indigo-50 text-indigo-600") : "bg-slate-200 text-slate-500"} flex items-center justify-center text-sm shrink-0">${canOpen ? icon : "🔒"}</div>
+            <div class="min-w-0 flex-1">
+              <div class="font-bold text-xs text-slate-900 truncate">${it.title || "Untitled"}</div>
+              <div class="text-[10px] text-slate-500 mt-0.5">${subLabel}${it.note ? ` • ${it.note}` : ""}</div>
+            </div>
+          </div>
+          <div class="shrink-0">${badge}</div>
+        </button>
+      `;
+    }).join("");
+
+    return `
+      <details ${(depth === 0 && fIdx === 0) || flt !== "all" ? "open" : ""} class="bg-white rounded-2xl border ${bc} shadow-sm overflow-hidden ${depth > 0 ? "mt-2" : ""}">
+        <summary class="px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer list-none bg-slate-50/80">
+          <div class="min-w-0 flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-xl ${ib} flex items-center justify-center text-sm shrink-0">📁</div>
+            <div class="min-w-0">
+              <div class="font-extrabold ${depth > 0 ? "text-xs" : "text-sm"} text-slate-900 truncate">${f.name || "Folder"}</div>
+              <div class="text-[10px] text-slate-500 font-semibold">${summaryTxt}</div>
+            </div>
+          </div>
+          <span class="text-xs font-bold text-slate-400 shrink-0">${isUnlocked ? "▼" : "🔒"}</span>
+        </summary>
+        <div class="p-2.5 space-y-2 border-t border-slate-100 ${depth > 0 ? "pl-3" : ""}">
+          ${subHtml}
+          ${itemsHtml}
+          ${!subHtml.trim() && !itemsHtml.trim() ? `<p class="text-xs text-slate-400 text-center py-2.5">આ ફોલ્ડરમાં હજી કોઈ ફાઈલ કે સબ-ફોલ્ડર નથી.</p>` : ""}
+        </div>
+      </details>
+    `;
+  }).join("");
 }
 
 function renderCourseDetailView(el, course, kind, isUnlocked, isPending) {
@@ -1435,57 +1550,7 @@ function renderCourseDetailView(el, course, kind, isUnlocked, isPending) {
       </div>
 
       <div class="space-y-2.5">
-        ${folders.length ? folders.map((f, fIdx) => {
-          const items = f.items.filter(it => {
-            if (flt === "all") return true;
-            if (flt === "video") return it.type === "video" || it.type === "live";
-            return it.type === flt;
-          });
-          if (flt !== "all" && !items.length) return "";
-          const fVid = f.items.filter(i => i.type === "video" || i.type === "live").length;
-          const fPdf = f.items.filter(i => i.type === "pdf").length;
-          const fTst = f.items.filter(i => i.type === "test").length;
-          return `
-            <details ${fIdx === 0 || flt !== "all" ? "open" : ""} class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden group">
-              <summary class="px-4 py-3 flex items-center justify-between gap-2 cursor-pointer list-none bg-slate-50/70">
-                <div class="min-w-0 flex items-center gap-2.5">
-                  <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-base shrink-0">📁</div>
-                  <div class="min-w-0">
-                    <div class="font-extrabold text-sm text-slate-900 truncate">${f.name || "Folder"}</div>
-                    <div class="text-[10px] text-slate-500 font-semibold">${[fVid ? `${fVid} વિડીયો` : "", fPdf ? `${fPdf} PDF` : "", fTst ? `${fTst} ટેસ્ટ` : ""].filter(Boolean).join(" • ") || "ખાલી ફોલ્ડર"}</div>
-                  </div>
-                </div>
-                <span class="text-xs font-bold text-slate-400 shrink-0">${isUnlocked ? "▼" : "🔒"}</span>
-              </summary>
-              <div class="p-2.5 space-y-2 border-t border-slate-100">
-                ${items.length ? items.map((it, iIdx) => {
-                  const canOpen = isUnlocked || Boolean(it.isFree);
-                  const isLive = it.type === "live" || it.isLive;
-                  const icon = it.type === "pdf" ? "📄" : (it.type === "test" ? "📝" : (isLive ? "🔴" : "🎥"));
-                  const badge = !canOpen
-                    ? `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">🔒 Locked</span>`
-                    : (it.isFree && !isUnlocked
-                      ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">🆓 Free</span>`
-                      : (isLive
-                        ? `<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold animate-pulse">LIVE</span>`
-                        : (it.type === "pdf" ? `<span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[10px] font-bold">${it.allowDownload ? "⬇ PDF" : "🔒 View Only"}</span>` : `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold">ખોલો</span>`)));
-                  return `
-                    <button type="button" data-cd-open="${fIdx}:${iIdx}" data-cd-can="${canOpen ? "1" : "0"}" data-cd-type="${it.type || "pdf"}" data-cd-url="${(it.url || "").replace(/"/g, "&quot;")}" data-cd-title="${(it.title || "Item").replace(/"/g, "&quot;")}" data-cd-live="${isLive ? "1" : "0"}" data-cd-dl="${it.allowDownload ? "1" : "0"}" data-cd-test="${it.testId || ""}" class="w-full text-left p-2.5 rounded-xl border ${canOpen ? "bg-white border-slate-200 hover:border-indigo-300" : "bg-slate-50 border-slate-200/80 opacity-85"} flex items-center justify-between gap-2.5 transition">
-                      <div class="min-w-0 flex items-center gap-2.5 flex-1">
-                        <div class="w-9 h-9 rounded-xl ${canOpen ? (isLive ? "bg-rose-50 text-rose-600" : "bg-indigo-50 text-indigo-600") : "bg-slate-200 text-slate-500"} flex items-center justify-center text-sm shrink-0">${canOpen ? icon : "🔒"}</div>
-                        <div class="min-w-0 flex-1">
-                          <div class="font-bold text-xs text-slate-900 truncate">${it.title || "Untitled"}</div>
-                          <div class="text-[10px] text-slate-500 mt-0.5">${it.type === "pdf" ? "PDF નોટ્સ" : (it.type === "test" ? "Mock Test" : (isLive ? "YouTube Live ક્લાસ" : "YouTube વિડીયો"))}${it.note ? ` • ${it.note}` : ""}</div>
-                        </div>
-                      </div>
-                      <div class="shrink-0">${badge}</div>
-                    </button>
-                  `;
-                }).join("") : `<p class="text-xs text-slate-400 text-center py-3">આ ફોલ્ડરમાં હજી કોઈ ફાઈલ ઉમેરાઈ નથી.</p>`}
-              </div>
-            </details>
-          `;
-        }).join("") : `<div class="bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300 text-xs text-slate-500">આ કોર્સમાં હજી કોઈ ફોલ્ડર ઉમેરાયા નથી.<br><span class="text-[11px] text-slate-400">Admin Panel → 📂 કન્ટેન્ટ માંથી ફોલ્ડર, PDF અને વિડીયો ઉમેરી શકો છો.</span></div>`}
+        ${folders.length ? renderFolderAccordionHtml(folders, flt, isUnlocked, 0, "") : `<div class="bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300 text-xs text-slate-500">આ કોર્સમાં હજી કોઈ ફોલ્ડર ઉમેરાયા નથી.<br><span class="text-[11px] text-slate-400">Admin Panel → 📂 કન્ટેન્ટ માંથી ફોલ્ડર, સબ-ફોલ્ડર, PDF અને વિડીયો ઉમેરી શકો છો.</span></div>`}
       </div>
 
       ${!isUnlocked ? `
@@ -1530,7 +1595,8 @@ function renderCourseDetailView(el, course, kind, isUnlocked, isPending) {
       openYtViewer(title, url, b.dataset.cdLive === "1");
     } else if (type === "test") {
       const tid = b.dataset.cdTest;
-      if (tid) launchTestModal(tid, null);
+      const ttitle = b.dataset.cdTestTitle || title;
+      if (tid || ttitle) launchTestModal(tid, null, ttitle);
       else showToast("ટેસ્ટ લિંક ઉપલબ્ધ નથી", "error");
     }
   }));
@@ -2383,20 +2449,42 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <!-- ==================== IN-APP VIEW-ONLY PDF VIEWER ==================== -->
 <!-- ==================== IN-APP YOUTUBE VIDEO PLAYER ==================== -->
-<div id="yt-viewer-overlay" class="hidden fixed inset-0 z-[95] bg-slate-950/95 flex flex-col">
-  <div class="flex items-center justify-between gap-2 px-3 py-2.5 bg-slate-900 border-b border-slate-800 shrink-0">
+<style>
+  #yt-viewer-overlay.yt-rotated #yt-viewer-header { display: none; }
+  #yt-viewer-overlay.yt-rotated #yt-viewer-stage { padding: 0; }
+  #yt-viewer-overlay.yt-rotated #yt-viewer-box {
+    position: fixed !important;
+    top: 50% !important;
+    left: 50% !important;
+    width: 100vh !important;
+    height: 100vw !important;
+    max-width: none !important;
+    aspect-ratio: auto !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    transform: translate(-50%, -50%) rotate(90deg) !important;
+    z-index: 98 !important;
+  }
+  #yt-viewer-overlay.yt-rotated #yt-unrotate-fab { display: inline-flex !important; }
+</style>
+<div id="yt-viewer-overlay" class="hidden fixed inset-0 z-[95] bg-slate-950/98 flex flex-col">
+  <div id="yt-viewer-header" class="flex items-center justify-between gap-2 px-3 py-2.5 bg-slate-900 border-b border-slate-800 shrink-0">
     <button id="yt-viewer-close" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold shrink-0">← પાછા</button>
     <div class="flex-1 min-w-0 flex items-center justify-center gap-1.5">
       <span id="yt-viewer-live" class="hidden px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold animate-pulse shrink-0">🔴 LIVE</span>
       <span id="yt-viewer-title" class="text-white text-xs font-bold truncate">Video</span>
     </div>
-    <a id="yt-viewer-ext" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold shrink-0">YouTube ↗</a>
-  </div>
-  <div class="flex-1 flex items-center justify-center p-2 sm:p-6">
-    <div class="w-full max-w-4xl aspect-video bg-black rounded-2xl overflow-hidden shadow-2xl border border-slate-800">
-      <iframe id="yt-viewer-frame" class="w-full h-full border-0" src="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="yt-viewer-rotate" type="button" class="px-2.5 py-1.5 rounded-xl bg-indigo-600 text-white text-[11px] font-bold">🔄 Rotate</button>
+      <a id="yt-viewer-ext" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold">YouTube ↗</a>
     </div>
   </div>
+  <div id="yt-viewer-stage" class="flex-1 flex items-center justify-center p-2 sm:p-6">
+    <div id="yt-viewer-box" class="w-full max-w-4xl aspect-video bg-black rounded-2xl overflow-hidden shadow-2xl border border-slate-800 relative">
+      <iframe id="yt-viewer-frame" class="w-full h-full border-0" src="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    </div>
+  </div>
+  <button id="yt-unrotate-fab" type="button" class="hidden fixed top-3 right-3 z-[99] px-3 py-1.5 rounded-full bg-black/75 text-white text-xs font-extrabold border border-white/30 backdrop-blur items-center gap-1 shadow-lg">🔄 સીધું કરો</button>
 </div>
 
 <div id="pdf-viewer-overlay" oncontextmenu="return false" class="hidden fixed inset-0 z-[90] bg-slate-950 flex flex-col select-none">

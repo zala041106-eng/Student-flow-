@@ -240,16 +240,41 @@ function getAdminExams() {
   ];
 }
 
+function normalizeFolderTreeAdmin(rawFolders) {
+  if (!rawFolders) return [];
+  const raw = Array.isArray(rawFolders) ? rawFolders : Object.values(rawFolders);
+  return raw.filter(Boolean).map(f => ({
+    ...f,
+    items: f.items ? (Array.isArray(f.items) ? f.items.filter(Boolean) : Object.values(f.items).filter(Boolean)) : [],
+    subfolders: normalizeFolderTreeAdmin(f.subfolders)
+  }));
+}
+
 function getCourseFoldersAdmin(node, key) {
   const arr = data[node] || [];
   const obj = arr.find(x => (x._key || x.id) === key);
   if (!obj) return { obj: null, folders: [] };
-  const raw = obj.folders ? (Array.isArray(obj.folders) ? obj.folders : Object.values(obj.folders)) : [];
-  const folders = raw.filter(Boolean).map(f => ({
-    ...f,
-    items: f.items ? (Array.isArray(f.items) ? f.items.filter(Boolean) : Object.values(f.items).filter(Boolean)) : []
-  }));
-  return { obj, folders };
+  return { obj, folders: normalizeFolderTreeAdmin(obj.folders) };
+}
+
+function getFolderByPath(folders, pathStr) {
+  const parts = String(pathStr || "").split(".").filter(x => x !== "").map(Number);
+  if (!parts.length) return null;
+  let cur = folders[parts[0]];
+  for (let i = 1; i < parts.length; i++) {
+    if (!cur) return null;
+    cur.subfolders = cur.subfolders || [];
+    cur = cur.subfolders[parts[i]];
+  }
+  return cur || null;
+}
+
+function deleteFolderByPath(folders, pathStr) {
+  const parts = String(pathStr || "").split(".").filter(x => x !== "").map(Number);
+  if (!parts.length) return;
+  if (parts.length === 1) { folders.splice(parts[0], 1); return; }
+  const parent = getFolderByPath(folders, parts.slice(0, -1).join("."));
+  if (parent && parent.subfolders) parent.subfolders.splice(parts[parts.length - 1], 1);
 }
 
 function saveCourseFoldersAdmin(node, key, folders) {
@@ -263,6 +288,71 @@ function saveCourseFoldersAdmin(node, key, folders) {
   renderTab();
 }
 
+function renderAdminFoldersHtml(folders, depth, pathPrefix) {
+  const borderCols = ["border-slate-200", "border-teal-200", "border-amber-200", "border-rose-200"];
+  const bc = borderCols[depth % borderCols.length];
+  return (folders || []).map((f, fIdx) => {
+    const fPath = pathPrefix ? `${pathPrefix}.${fIdx}` : `${fIdx}`;
+    const subCount = (f.subfolders || []).length;
+    const itemCount = (f.items || []).length;
+    return `
+      <div class="bg-white rounded-2xl border ${bc} p-3 space-y-2.5 shadow-sm ${depth > 0 ? "ml-2 border-l-4" : ""}">
+        <div class="flex items-center justify-between gap-2">
+          <div class="font-extrabold text-xs text-slate-900">📁 ${f.name} <span class="text-slate-400 font-semibold">(${subCount ? `${subCount} સબ-ફોલ્ડર, ` : ""}${itemCount} ફાઈલ)</span></div>
+          <button type="button" data-cfm-delf="${fPath}" class="text-[11px] font-bold text-rose-500 px-2 py-0.5 rounded-lg bg-rose-50">🗑️ ફોલ્ડર</button>
+        </div>
+
+        <form data-cfm-addsub="${fPath}" class="flex gap-1.5">
+          <input name="subName" required placeholder="આ ફોલ્ડરમાં નવું સબ-ફોલ્ડર ઉમેરો..." class="flex-1 px-2.5 py-1.5 text-[11px] rounded-xl border border-teal-200 bg-teal-50/40" />
+          <button type="submit" class="px-2.5 py-1.5 rounded-xl bg-teal-600 text-white text-[10px] font-bold shrink-0">+ સબ-ફોલ્ડર</button>
+        </form>
+
+        ${subCount ? `<div class="space-y-2">${renderAdminFoldersHtml(f.subfolders, depth + 1, fPath)}</div>` : ""}
+
+        <div class="space-y-1.5">
+          ${(f.items || []).map((it, iIdx) => `
+            <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 border border-slate-100">
+              <div class="min-w-0 flex-1">
+                <div class="font-bold text-[11px] text-slate-800 truncate">${it.type === "pdf" ? "📄" : (it.type === "test" ? "📝" : (it.type === "live" || it.isLive ? "🔴" : "🎥"))} ${it.title}</div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-cfm-free="${fPath}:${iIdx}" class="px-1.5 py-0.5 rounded text-[9px] font-bold ${it.isFree ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}">${it.isFree ? "🆓 Free" : "🔒 Paid"}</button>
+                ${it.type === "pdf" ? `<button type="button" data-cfm-dl="${fPath}:${iIdx}" class="px-1.5 py-0.5 rounded text-[9px] font-bold ${it.allowDownload ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-800"}">${it.allowDownload ? "⬇ ON" : "🔒 Lock"}</button>` : ""}
+                ${(it.type === "video" || it.type === "live") ? `<button type="button" data-cfm-live="${fPath}:${iIdx}" class="px-1.5 py-0.5 rounded text-[9px] font-bold ${(it.type === "live" || it.isLive) ? "bg-rose-600 text-white" : "bg-slate-200 text-slate-600"}">${(it.type === "live" || it.isLive) ? "LIVE" : "Rec"}</button>` : ""}
+                <button type="button" data-cfm-deli="${fPath}:${iIdx}" class="text-rose-500 text-xs px-1">🗑️</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+
+        <form data-cfm-additem="${fPath}" class="pt-2 border-t border-slate-100 space-y-2">
+          <div class="grid grid-cols-3 gap-1.5">
+            <select name="type" class="p-2 rounded-xl border border-slate-200 text-[11px] font-bold bg-slate-50">
+              <option value="video">🎥 Video</option>
+              <option value="live">🔴 Live</option>
+              <option value="pdf">📄 PDF</option>
+              <option value="test">📝 Test</option>
+            </select>
+            <input name="title" required placeholder="ટાઈટલ" class="col-span-2 p-2 rounded-xl border border-slate-200 text-[11px]" />
+          </div>
+          <input name="url" placeholder="YouTube અથવા PDF લિંક" class="w-full p-2 rounded-xl border border-slate-200 text-[11px]" />
+          <select name="testId" class="hidden w-full p-2 rounded-xl border border-slate-200 text-[11px]">
+            <option value="">— Mock Test પસંદ કરો —</option>
+            ${(data.tests || []).map(t => `<option value="${t.id || t._key}" data-tname="${(t.title || "").replace(/"/g, "&quot;")}">${t.title}</option>`).join("")}
+          </select>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold text-slate-700">
+            <div class="flex items-center gap-3">
+              <label class="flex items-center gap-1"><input type="checkbox" name="isFree" class="rounded" /> 🆓 Free Demo</label>
+              <label class="flex items-center gap-1"><input type="checkbox" name="allowDownload" class="rounded" /> ⬇ Download ON</label>
+            </div>
+            <button type="submit" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-[11px] font-bold">+ ઉમેરો</button>
+          </div>
+        </form>
+      </div>
+    `;
+  }).join("");
+}
+
 function buildCourseFolderManagerHtml(node, key) {
   const { obj, folders } = getCourseFoldersAdmin(node, key);
   if (!obj) return "";
@@ -270,62 +360,17 @@ function buildCourseFolderManagerHtml(node, key) {
     <div id="cfm-panel" class="bg-indigo-50/60 border-2 border-indigo-200 rounded-2xl p-4 space-y-3 mt-3">
       <div class="flex items-center justify-between gap-2">
         <div>
-          <h4 class="font-extrabold text-sm text-indigo-950">📂 "${obj.title}" — ફોલ્ડર અને ફાઈલ મેનેજર</h4>
-          <p class="text-[10px] text-indigo-700">વિડીયો, Live ક્લાસ, PDF નોટ્સ અને Mock Test ફોલ્ડર વાઈઝ ગોઠવો.</p>
+          <h4 class="font-extrabold text-sm text-indigo-950">📂 "${obj.title}" — ફોલ્ડર & સબ-ફોલ્ડર મેનેજર</h4>
+          <p class="text-[10px] text-indigo-700">એક ફોલ્ડરની અંદર બીજું સબ-ફોલ્ડર, વિડીયો, Live, PDF અને Test ગોઠવો.</p>
         </div>
         <button id="cfm-close" type="button" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-600">✕ બંધ</button>
       </div>
       <form id="cfm-add-folder" class="flex gap-2">
-        <input id="cfm-folder-name" required placeholder="નવા ફોલ્ડરનું નામ (દા.ત. Unit 1 - મનોવિજ્ઞાન)" class="flex-1 px-3 py-2 text-xs rounded-xl border border-indigo-200 bg-white" />
+        <input id="cfm-folder-name" required placeholder="નવા મુખ્ય ફોલ્ડરનું નામ (દા.ત. મનોવિજ્ઞાન)" class="flex-1 px-3 py-2 text-xs rounded-xl border border-indigo-200 bg-white" />
         <button type="submit" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold shrink-0">+ ફોલ્ડર</button>
       </form>
       <div class="space-y-3">
-        ${folders.length ? folders.map((f, fIdx) => `
-          <div class="bg-white rounded-2xl border border-slate-200 p-3 space-y-2.5 shadow-sm">
-            <div class="flex items-center justify-between gap-2">
-              <div class="font-extrabold text-xs text-slate-900">📁 ${f.name} <span class="text-slate-400 font-semibold">(${f.items.length})</span></div>
-              <button type="button" data-cfm-delf="${fIdx}" class="text-[11px] font-bold text-rose-500 px-2 py-0.5 rounded-lg bg-rose-50">🗑️ ફોલ્ડર</button>
-            </div>
-            <div class="space-y-1.5">
-              ${f.items.map((it, iIdx) => `
-                <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 border border-slate-100">
-                  <div class="min-w-0 flex-1">
-                    <div class="font-bold text-[11px] text-slate-800 truncate">${it.type === "pdf" ? "📄" : (it.type === "test" ? "📝" : (it.type === "live" || it.isLive ? "🔴" : "🎥"))} ${it.title}</div>
-                  </div>
-                  <div class="flex items-center gap-1 shrink-0">
-                    <button type="button" data-cfm-free="${fIdx}:${iIdx}" class="px-1.5 py-0.5 rounded text-[9px] font-bold ${it.isFree ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}">${it.isFree ? "🆓 Free" : "🔒 Paid"}</button>
-                    ${it.type === "pdf" ? `<button type="button" data-cfm-dl="${fIdx}:${iIdx}" class="px-1.5 py-0.5 rounded text-[9px] font-bold ${it.allowDownload ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-800"}">${it.allowDownload ? "⬇ ON" : "🔒 Lock"}</button>` : ""}
-                    ${(it.type === "video" || it.type === "live") ? `<button type="button" data-cfm-live="${fIdx}:${iIdx}" class="px-1.5 py-0.5 rounded text-[9px] font-bold ${(it.type === "live" || it.isLive) ? "bg-rose-600 text-white" : "bg-slate-200 text-slate-600"}">${(it.type === "live" || it.isLive) ? "LIVE" : "Rec"}</button>` : ""}
-                    <button type="button" data-cfm-deli="${fIdx}:${iIdx}" class="text-rose-500 text-xs px-1">🗑️</button>
-                  </div>
-                </div>
-              `).join("")}
-            </div>
-            <form data-cfm-additem="${fIdx}" class="pt-2 border-t border-slate-100 space-y-2">
-              <div class="grid grid-cols-3 gap-1.5">
-                <select name="type" class="p-2 rounded-xl border border-slate-200 text-[11px] font-bold bg-slate-50">
-                  <option value="video">🎥 Video</option>
-                  <option value="live">🔴 Live</option>
-                  <option value="pdf">📄 PDF</option>
-                  <option value="test">📝 Test</option>
-                </select>
-                <input name="title" required placeholder="ટાઈટલ" class="col-span-2 p-2 rounded-xl border border-slate-200 text-[11px]" />
-              </div>
-              <input name="url" placeholder="YouTube અથવા PDF લિંક (Test માટે ખાલી રાખો)" class="w-full p-2 rounded-xl border border-slate-200 text-[11px]" />
-              <select name="testId" class="hidden w-full p-2 rounded-xl border border-slate-200 text-[11px]">
-                <option value="">— Mock Test પસંદ કરો —</option>
-                ${(data.tests || []).map(t => `<option value="${t.id || t._key}">${t.title}</option>`).join("")}
-              </select>
-              <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold text-slate-700">
-                <div class="flex items-center gap-3">
-                  <label class="flex items-center gap-1"><input type="checkbox" name="isFree" class="rounded" /> 🆓 Free Demo</label>
-                  <label class="flex items-center gap-1"><input type="checkbox" name="allowDownload" class="rounded" /> ⬇ Download ON</label>
-                </div>
-                <button type="submit" class="px-3 py-1.5 rounded-xl bg-teal-600 text-white text-[11px] font-bold">+ ઉમેરો</button>
-              </div>
-            </form>
-          </div>
-        `).join("") : `<p class="text-xs text-slate-500 text-center py-3">હજી કોઈ ફોલ્ડર નથી. ઉપરથી પહેલું ફોલ્ડર ઉમેરો!</p>`}
+        ${folders.length ? renderAdminFoldersHtml(folders, 0, "") : `<p class="text-xs text-slate-500 text-center py-3">હજી કોઈ ફોલ્ડર નથી. ઉપરથી પહેલું ફોલ્ડર ઉમેરો!</p>`}
       </div>
     </div>
   `;
@@ -338,36 +383,49 @@ function bindCourseFolderManagerEvents(c, node, key) {
   if (addF) addF.addEventListener("submit", e => {
     e.preventDefault();
     const { folders } = getCourseFoldersAdmin(node, key);
-    folders.push({ id: "fld_" + Date.now(), name: c.querySelector("#cfm-folder-name").value.trim(), items: [] });
+    folders.push({ id: "fld_" + Date.now(), name: c.querySelector("#cfm-folder-name").value.trim(), items: [], subfolders: [] });
     saveCourseFoldersAdmin(node, key, folders);
   });
+  c.querySelectorAll("[data-cfm-addsub]").forEach(form => form.addEventListener("submit", e => {
+    e.preventDefault();
+    const { folders } = getCourseFoldersAdmin(node, key);
+    const parent = getFolderByPath(folders, form.dataset.cfmAddsub);
+    if (!parent) return;
+    parent.subfolders = parent.subfolders || [];
+    parent.subfolders.push({ id: "sfld_" + Date.now(), name: form.querySelector('input[name="subName"]').value.trim(), items: [], subfolders: [] });
+    saveCourseFoldersAdmin(node, key, folders);
+  }));
   c.querySelectorAll("[data-cfm-delf]").forEach(b => b.addEventListener("click", () => {
     const { folders } = getCourseFoldersAdmin(node, key);
-    folders.splice(Number(b.dataset.cfmDelf), 1);
+    deleteFolderByPath(folders, b.dataset.cfmDelf);
     saveCourseFoldersAdmin(node, key, folders);
   }));
   c.querySelectorAll("[data-cfm-deli]").forEach(b => b.addEventListener("click", () => {
-    const [fi, ii] = b.dataset.cfmDeli.split(":").map(Number);
+    const [fp, ii] = b.dataset.cfmDeli.split(":");
     const { folders } = getCourseFoldersAdmin(node, key);
-    if (folders[fi]) folders[fi].items.splice(ii, 1);
+    const f = getFolderByPath(folders, fp);
+    if (f && f.items) f.items.splice(Number(ii), 1);
     saveCourseFoldersAdmin(node, key, folders);
   }));
   c.querySelectorAll("[data-cfm-free]").forEach(b => b.addEventListener("click", () => {
-    const [fi, ii] = b.dataset.cfmFree.split(":").map(Number);
+    const [fp, ii] = b.dataset.cfmFree.split(":");
     const { folders } = getCourseFoldersAdmin(node, key);
-    if (folders[fi] && folders[fi].items[ii]) folders[fi].items[ii].isFree = !folders[fi].items[ii].isFree;
+    const f = getFolderByPath(folders, fp);
+    if (f && f.items && f.items[Number(ii)]) f.items[Number(ii)].isFree = !f.items[Number(ii)].isFree;
     saveCourseFoldersAdmin(node, key, folders);
   }));
   c.querySelectorAll("[data-cfm-dl]").forEach(b => b.addEventListener("click", () => {
-    const [fi, ii] = b.dataset.cfmDl.split(":").map(Number);
+    const [fp, ii] = b.dataset.cfmDl.split(":");
     const { folders } = getCourseFoldersAdmin(node, key);
-    if (folders[fi] && folders[fi].items[ii]) folders[fi].items[ii].allowDownload = !folders[fi].items[ii].allowDownload;
+    const f = getFolderByPath(folders, fp);
+    if (f && f.items && f.items[Number(ii)]) f.items[Number(ii)].allowDownload = !f.items[Number(ii)].allowDownload;
     saveCourseFoldersAdmin(node, key, folders);
   }));
   c.querySelectorAll("[data-cfm-live]").forEach(b => b.addEventListener("click", () => {
-    const [fi, ii] = b.dataset.cfmLive.split(":").map(Number);
+    const [fp, ii] = b.dataset.cfmLive.split(":");
     const { folders } = getCourseFoldersAdmin(node, key);
-    const it = folders[fi] && folders[fi].items[ii];
+    const f = getFolderByPath(folders, fp);
+    const it = f && f.items && f.items[Number(ii)];
     if (it) {
       const nextLive = !(it.type === "live" || it.isLive);
       it.type = nextLive ? "live" : "video";
@@ -378,29 +436,38 @@ function bindCourseFolderManagerEvents(c, node, key) {
   c.querySelectorAll("[data-cfm-additem]").forEach(form => {
     const sel = form.querySelector('select[name="type"]');
     const urlIn = form.querySelector('input[name="url"]');
+    const titleIn = form.querySelector('input[name="title"]');
     const tstSel = form.querySelector('select[name="testId"]');
     sel.addEventListener("change", () => {
       const isTst = sel.value === "test";
       urlIn.classList.toggle("hidden", isTst);
       tstSel.classList.toggle("hidden", !isTst);
     });
+    tstSel.addEventListener("change", () => {
+      const opt = tstSel.options[tstSel.selectedIndex];
+      if (opt && opt.dataset.tname && !titleIn.value.trim()) titleIn.value = opt.dataset.tname;
+    });
     form.addEventListener("submit", e => {
       e.preventDefault();
-      const fi = Number(form.dataset.cfmAdditem);
       const { folders } = getCourseFoldersAdmin(node, key);
-      if (!folders[fi]) return;
+      const f = getFolderByPath(folders, form.dataset.cfmAdditem);
+      if (!f) return;
+      f.items = f.items || [];
       const type = sel.value;
-      const title = form.querySelector('input[name="title"]').value.trim();
+      const title = titleIn.value.trim();
       const url = urlIn.value.trim();
       const testId = tstSel.value;
+      const opt = tstSel.options[tstSel.selectedIndex];
+      const testTitle = (type === "test" && opt) ? (opt.dataset.tname || title) : "";
       if (type === "test" && !testId) { toast("Mock Test પસંદ કરો!", "err"); return; }
       if (type !== "test" && !url) { toast("લિંક દાખલ કરો!", "err"); return; }
-      folders[fi].items.push({
+      f.items.push({
         id: "itm_" + Date.now(),
         type,
         title,
         url,
         testId,
+        testTitle,
         isLive: type === "live",
         isFree: form.querySelector('input[name="isFree"]').checked,
         allowDownload: form.querySelector('input[name="allowDownload"]').checked,
@@ -410,7 +477,6 @@ function bindCourseFolderManagerEvents(c, node, key) {
     });
   });
 }
-
 
 function renderTab() {
   const c = document.getElementById("admin-content");
