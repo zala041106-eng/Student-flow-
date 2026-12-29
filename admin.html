@@ -338,7 +338,7 @@ function renderAdminFoldersHtml(folders, depth, pathPrefix) {
           <input name="url" placeholder="YouTube / Playlist અથવા PDF લિંક" class="w-full p-2 rounded-xl border border-slate-200 text-[11px]" />
           <select name="testId" class="hidden w-full p-2 rounded-xl border border-slate-200 text-[11px]">
             <option value="">— Mock Test પસંદ કરો —</option>
-            ${(data.tests || []).map(t => `<option value="${t.id || t._key}" data-tname="${(t.title || "").replace(/"/g, "&quot;")}">${t.title}</option>`).join("")}
+            ${(data.tests || []).map(t => `<option value="${t.id || t._key}" data-tname="${(t.title || "").replace(/"/g, "&quot;")}">${t.isLocked ? "🔒 " : ""}${t.title}</option>`).join("")}
           </select>
           <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold text-slate-700">
             <div class="flex items-center gap-3">
@@ -760,6 +760,7 @@ function renderTab() {
           </select>
         </div>
         <label class="flex items-center gap-2 text-xs font-bold text-slate-700"><input id="t-rank-pub" type="checkbox" checked class="rounded" /> ટેસ્ટ Ranking તરત Students ને બતાવો (અનચેક કરશો તો Admin Declare કરે પછી દેખાશે)</label>
+        <label class="flex items-center gap-2 text-xs font-bold text-amber-800 bg-amber-50 p-2 rounded-xl border border-amber-200"><input id="t-locked" type="checkbox" class="rounded text-amber-600" /> 🔒 Lock Test (Challenge અને Exam લિસ્ટમાં નહીં દેખાય — માત્ર Course ફોલ્ડરની અંદર જ ચાલશે)</label>
         <div class="space-y-1">
           <label class="block text-[10px] font-bold text-slate-500">📥 CSV અથવા JSON ફાઈલ અપલોડ કરો (Optional):</label>
           <input id="t-file" type="file" accept=".csv,.json,.txt" class="w-full text-[11px] text-slate-600" />
@@ -781,6 +782,7 @@ function renderTab() {
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button data-open-rank="${tid}" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">🏆 Ranking (${cnt})</button>
+              <button data-toggle-tlock="${t._key || t.id}" data-cur="${t.isLocked ? "1" : "0"}" type="button" class="px-2 py-1 rounded-lg text-[10px] font-bold ${t.isLocked ? "bg-amber-100 text-amber-900 border border-amber-300" : "bg-slate-100 text-slate-600 border border-slate-200"}">${t.isLocked ? "🔒 Locked" : "🌐 Public"}</button>
               <button data-edit-test="${tid}" type="button" class="text-indigo-600 text-xs font-bold px-1">✏️</button>
               <button data-del-node="tests" data-del-key="${t._key || t.id}" type="button" class="text-red-500 text-xs font-bold px-1">🗑️</button>
             </div>
@@ -806,6 +808,7 @@ function renderTab() {
         pointsPerQ: Number(c.querySelector("#t-pts").value) || 2,
         negMark: Number(c.querySelector("#t-neg").value) || 0,
         rankingPublic: c.querySelector("#t-rank-pub").checked,
+        isLocked: c.querySelector("#t-locked").checked,
         questions: qs,
         createdAt: Date.now()
       });
@@ -857,6 +860,7 @@ function renderTab() {
       c.querySelector("#t-pts").value = tObj.pointsPerQ !== undefined ? tObj.pointsPerQ : 2;
       c.querySelector("#t-neg").value = String(tObj.negMark || 0);
       c.querySelector("#t-rank-pub").checked = tObj.rankingPublic !== false;
+      c.querySelector("#t-locked").checked = Boolean(tObj.isLocked);
       c.querySelector("#t-json").value = JSON.stringify(tObj.questions || [], null, 2);
       window.scrollTo({ top: 0, behavior: "smooth" });
       toast("✏️ ટેસ્ટ Edit મોડમાં લોડ થયો!");
@@ -1654,6 +1658,22 @@ document.addEventListener("click", (e) => {
     return;
   }
 
+
+  const tlb = e.target && e.target.closest ? e.target.closest("[data-toggle-tlock]") : null;
+  if (tlb) {
+    const k = tlb.dataset.toggleTlock;
+    const nextVal = tlb.dataset.cur !== "1";
+    const obj = (data.tests || []).find(x => (x._key || x.id) === k);
+    if (obj) obj.isLocked = nextVal;
+    if (db) {
+      db.ref("content/tests/" + k + "/isLocked").set(nextVal)
+        .then(() => toast(nextVal ? "🔒 Test LOCK થયો! (Challenge & Exam લિસ્ટમાં છુપાઈ ગયો)" : "🌐 Test PUBLIC થયો!"))
+        .catch(() => toast("અપડેટ ન થયું", "err"));
+    }
+    renderTab();
+    return;
+  }
+
   // Course Folder Bulk Import button (JSON file OR "Title | URL" lines)
   const bb = e.target && e.target.closest ? e.target.closest("[data-cfm-bulk]") : null;
   if (bb && data.manageCourseNode && data.manageCourseKey) {
@@ -1762,7 +1782,7 @@ document.addEventListener("click", (e) => {
       ${it.type === "test" ? `
         <div><label class="text-[10px] font-bold text-slate-500">Mock Test પસંદ કરો</label>
           <select name="testId" class="w-full p-2 text-xs rounded-xl border border-slate-200">
-            ${(data.tests || []).map(t => `<option value="${t.id || t._key}" ${String(t.id||t._key) === String(it.testId) ? "selected" : ""}>${t.title}</option>`).join("")}
+            ${(data.tests || []).map(t => `<option value="${t.id || t._key}" ${String(t.id||t._key) === String(it.testId) ? "selected" : ""}>${t.isLocked ? "🔒 " : ""}${t.title}</option>`).join("")}
           </select>
         </div>
       ` : `

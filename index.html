@@ -990,7 +990,7 @@ function openExamDetail(examId, tabOverride) {
   const _exList = state.exams.length ? state.exams : EXAMS;
   const ex = _exList.find(x => x.id === examId) || _exList[0];
 
-  const tests = state.tests.filter(t => matchExamItem(t, examId));
+  const tests = state.tests.filter(t => !t.isLocked && matchExamItem(t, examId));
   const papers = state.papers.filter(p => matchExamItem(p, examId));
   const videos = state.videos.filter(v => matchExamItem(v, examId));
   const liveCount = videos.filter(v => v.isLive).length;
@@ -2455,6 +2455,8 @@ function renderProfile() {
 }
 
 function postGroupChallenge(testId) {
+  const _tObj = state.tests.find(x => String(x.id || "") === String(testId || "") || String(x._key || "") === String(testId || ""));
+  if (_tObj && _tObj.isLocked) { showToast("🔒 આ ટેસ્ટ લોક કરેલો છે — Challenge માં મૂકી શકાય નહીં!", "error"); return; }
   const u = getCurrentUser();
   const grp = state.groups.find(g => g.id === state.activeGroupId && g.members.includes(u.username));
   if (!grp) { showToast("પહેલા કોઈ ગ્રુપ બનાવો!", "warn"); switchTab("profile"); return; }
