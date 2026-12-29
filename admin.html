@@ -299,7 +299,7 @@ function renderAdminFoldersHtml(folders, depth, pathPrefix) {
       <div class="bg-white rounded-2xl border ${bc} p-3 space-y-2.5 shadow-sm ${depth > 0 ? "ml-2 border-l-4" : ""}">
         <div class="flex items-center justify-between gap-2">
           <div class="font-extrabold text-xs text-slate-900">📁 ${f.name} <span class="text-slate-400 font-semibold">(${subCount ? `${subCount} સબ-ફોલ્ડર, ` : ""}${itemCount} ફાઈલ)</span></div>
-          <div class="flex items-center gap-1 shrink-0"><button type="button" data-cfm-editf="${fPath}" class="text-[11px] font-bold text-indigo-600 px-2 py-0.5 rounded-lg bg-indigo-50">✏️</button><button type="button" data-cfm-delf="${fPath}" class="text-[11px] font-bold text-rose-500 px-2 py-0.5 rounded-lg bg-rose-50">🗑️</button></div>
+          <div class="flex items-center gap-1 shrink-0"><button type="button" data-cfm-bulk="${fPath}" class="text-[10px] font-bold text-emerald-700 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200">📥 Bulk</button><button type="button" data-cfm-editf="${fPath}" class="text-[11px] font-bold text-indigo-600 px-2 py-0.5 rounded-lg bg-indigo-50">✏️</button><button type="button" data-cfm-delf="${fPath}" class="text-[11px] font-bold text-rose-500 px-2 py-0.5 rounded-lg bg-rose-50">🗑️</button></div>
         </div>
 
         <form data-cfm-addsub="${fPath}" class="flex gap-1.5">
@@ -335,7 +335,7 @@ function renderAdminFoldersHtml(folders, depth, pathPrefix) {
             </select>
             <input name="title" required placeholder="ટાઈટલ" class="col-span-2 p-2 rounded-xl border border-slate-200 text-[11px]" />
           </div>
-          <input name="url" placeholder="YouTube અથવા PDF લિંક" class="w-full p-2 rounded-xl border border-slate-200 text-[11px]" />
+          <input name="url" placeholder="YouTube / Playlist અથવા PDF લિંક" class="w-full p-2 rounded-xl border border-slate-200 text-[11px]" />
           <select name="testId" class="hidden w-full p-2 rounded-xl border border-slate-200 text-[11px]">
             <option value="">— Mock Test પસંદ કરો —</option>
             ${(data.tests || []).map(t => `<option value="${t.id || t._key}" data-tname="${(t.title || "").replace(/"/g, "&quot;")}">${t.title}</option>`).join("")}
@@ -1251,7 +1251,7 @@ function renderTab() {
             <option value="live">🔴 Live Stream</option>
           </select>
         </div>
-        <input id="v-url" placeholder="YouTube લિંક (watch?v=..., youtu.be/..., live/...)" required class="w-full p-2.5 rounded-xl border border-slate-200 text-xs" />
+        <input id="v-url" placeholder="YouTube વિડીયો અથવા આખી Playlist લિંક (list=...)" required class="w-full p-2.5 rounded-xl border border-slate-200 text-xs" />
         <input id="v-note" placeholder="શિક્ષક / નોંધ (વૈકલ્પિક - દા.ત. Part 1 • S B Zala)" class="w-full p-2.5 rounded-xl border border-slate-200 text-xs" />
         <p class="text-[10px] text-slate-500">💡 ટીપ: YouTube વિડીયો <b>Public</b> અથવા <b>Unlisted</b> રાખજો — Embed ચાલુ રાખવું જરૂરી છે.</p>
         <button type="submit" class="w-full py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">✅ વિડીયો સેવ કરો</button>
@@ -1288,7 +1288,7 @@ function renderTab() {
       const examIds = [...c.querySelectorAll('input[name="v-exams"]:checked')].map(b => b.value);
       if (!examIds.length) { toast("ઓછામાં ઓછી 1 પરીક્ષા સિલેક્ટ કરો!", "err"); return; }
       const url = c.querySelector("#v-url").value.trim();
-      if (!ytIdOf(url)) { toast("માન્ય YouTube લિંક દાખલ કરો!", "err"); return; }
+      if (!ytIdOf(url) && !/[?&]list=[a-zA-Z0-9_-]+/.test(url)) { toast("માન્ય YouTube અથવા Playlist લિંક દાખલ કરો!", "err"); return; }
       saveNode("videos", {
         examIds,
         examId: examIds[0],
@@ -1651,6 +1651,85 @@ document.addEventListener("click", (e) => {
         });
       });
     }
+    return;
+  }
+
+  // Course Folder Bulk Import button (JSON file OR "Title | URL" lines)
+  const bb = e.target && e.target.closest ? e.target.closest("[data-cfm-bulk]") : null;
+  if (bb && data.manageCourseNode && data.manageCourseKey) {
+    const fPath = bb.dataset.cfmBulk;
+    const { folders } = getCourseFoldersAdmin(data.manageCourseNode, data.manageCourseKey);
+    const f = getFolderByPath(folders, fPath);
+    if (!f) return;
+    openAdminEditModal("📥 Bulk Video / PDF Import — " + (f.name || "Folder"), `
+      <p class="text-[11px] text-slate-600">JSON ફાઈલ અપલોડ કરો <b>અથવા</b> નીચે દરેક લાઈનમાં <code>Title | URL</code> પેસ્ટ કરો — બધા વિડીયો અલગ-અલગ કાર્ડ તરીકે 1 ક્લિકમાં ઉમેરાઈ જશે.</p>
+      <input id="cfm-bulk-file" type="file" accept=".json,.txt,.csv" class="w-full p-2 text-xs rounded-xl border border-dashed border-emerald-400 bg-emerald-50/50" />
+      <textarea id="cfm-bulk-text" rows="7" placeholder='[{"title":"Lecture 1","url":"https://youtu.be/...","type":"video"}]&#10;અથવા&#10;Lecture 1 | https://youtu.be/...' class="w-full p-2.5 text-[11px] font-mono rounded-xl border border-slate-200"></textarea>
+      <div class="flex flex-wrap gap-3 text-xs font-bold text-slate-700">
+        <label class="flex items-center gap-1.5"><input type="checkbox" name="isFree" class="rounded" /> 🆓 બધા Free Demo</label>
+        <label class="flex items-center gap-1.5"><input type="checkbox" name="allowDownload" class="rounded" /> ⬇ PDF Download ON</label>
+      </div>
+    `, (form) => {
+      const raw = (form.querySelector("#cfm-bulk-text").value || "").trim();
+      if (!raw) { toast("JSON ફાઈલ અપલોડ કરો અથવા લિસ્ટ પેસ્ટ કરો!", "err"); return false; }
+      const defaultFree = form.isFree.checked;
+      const defaultDl = form.allowDownload.checked;
+      let parsed = [];
+      if (raw.startsWith("[") || raw.startsWith("{")) {
+        try {
+          const j = JSON.parse(raw);
+          const arr = Array.isArray(j) ? j : (j.items || j.videos || []);
+          parsed = arr.filter(x => x && (x.url || x.youtubeUrl || x.pdfUrl)).map((x, idx) => ({
+            id: "itm_" + Date.now() + "_" + idx,
+            type: x.type || (x.isLive ? "live" : (x.pdfUrl ? "pdf" : "video")),
+            title: String(x.title || ("Item " + (idx + 1))).trim(),
+            url: String(x.url || x.youtubeUrl || x.pdfUrl || "").trim(),
+            note: String(x.note || "").trim(),
+            isLive: x.type === "live" || Boolean(x.isLive),
+            isFree: x.isFree !== undefined ? Boolean(x.isFree) : defaultFree,
+            allowDownload: x.allowDownload !== undefined ? Boolean(x.allowDownload) : defaultDl,
+            createdAt: Date.now() + idx
+          }));
+        } catch (err) {
+          toast("JSON ફોર્મેટ ખોટું છે!", "err");
+          return false;
+        }
+      } else {
+        parsed = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map((line, idx) => {
+          const parts = line.split("|").map(s => s.trim());
+          const url = parts.length > 1 ? parts.slice(1).join("|").trim() : parts[0];
+          const title = parts.length > 1 ? parts[0] : ("Lecture " + (idx + 1));
+          const isPdf = /\.pdf(\?|$)/i.test(url) || url.includes("drive.google.com");
+          return {
+            id: "itm_" + Date.now() + "_" + idx,
+            type: isPdf ? "pdf" : "video",
+            title,
+            url,
+            note: "",
+            isLive: false,
+            isFree: defaultFree,
+            allowDownload: defaultDl,
+            createdAt: Date.now() + idx
+          };
+        }).filter(x => x.url);
+      }
+      if (!parsed.length) { toast("કોઈ માન્ય આઈટમ મળી નથી!", "err"); return false; }
+      f.items = f.items || [];
+      f.items.push(...parsed);
+      saveCourseFoldersAdmin(data.manageCourseNode, data.manageCourseKey, folders);
+      toast(`✅ ${parsed.length} આઈટમ એકસાથે ઉમેરાઈ ગઈ!`);
+    });
+    const fin = document.getElementById("cfm-bulk-file");
+    if (fin) fin.onchange = () => {
+      const file = fin.files && fin.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const ta = document.getElementById("cfm-bulk-text");
+        if (ta) ta.value = String(reader.result || "");
+      };
+      reader.readAsText(file, "utf-8");
+    };
     return;
   }
 

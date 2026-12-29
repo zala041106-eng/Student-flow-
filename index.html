@@ -907,22 +907,33 @@ function extractYoutubeId(rawUrl) {
   return "";
 }
 
+function extractYoutubePlaylistId(rawUrl) {
+  if (!rawUrl) return "";
+  const m = String(rawUrl).trim().match(/[?&]list=([a-zA-Z0-9_-]+)/);
+  return m ? m[1] : "";
+}
+
 function openYtViewer(title, rawUrl, isLive) {
   const vid = extractYoutubeId(rawUrl);
+  const pid = extractYoutubePlaylistId(rawUrl);
   const ov = document.getElementById("yt-viewer-overlay");
   const frm = document.getElementById("yt-viewer-frame");
   const ttl = document.getElementById("yt-viewer-title");
   const liveBadge = document.getElementById("yt-viewer-live");
   const ext = document.getElementById("yt-viewer-ext");
   if (!ov || !frm) return;
-  if (!vid) {
-    showToast("અમાન્ય YouTube લિંક છે");
+  if (!vid && !pid) {
+    showToast("અમાન્ય YouTube અથવા Playlist લિંક છે");
     return;
   }
-  if (ttl) ttl.textContent = title || "Video";
+  if (ttl) ttl.textContent = title || (pid ? "Playlist" : "Video");
   if (liveBadge) liveBadge.classList.toggle("hidden", !isLive);
-  if (ext) ext.href = rawUrl || ("https://www.youtube.com/watch?v=" + vid);
-  frm.src = "https://www.youtube-nocookie.com/embed/" + vid + "?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1";
+  if (ext) ext.href = rawUrl || (pid ? "https://www.youtube.com/playlist?list=" + pid : "https://www.youtube.com/watch?v=" + vid);
+  if (pid && !vid) {
+    frm.src = "https://www.youtube-nocookie.com/embed/videoseries?list=" + pid + "&autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1";
+  } else {
+    frm.src = "https://www.youtube-nocookie.com/embed/" + vid + "?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1" + (pid ? "&list=" + pid : "");
+  }
   ov.classList.remove("hidden");
   document.body.style.overflow = "hidden";
 }
@@ -1440,7 +1451,7 @@ function renderFolderItemButton(it, pathKey, isUnlocked) {
   const canOpen = isUnlocked || Boolean(it.isFree);
   const isLive = it.type === "live" || it.isLive;
   const icon = it.type === "pdf" ? "📄" : (it.type === "test" ? "📝" : (isLive ? "🔴" : "🎥"));
-  let subLabel = it.type === "pdf" ? "PDF નોટ્સ" : (it.type === "test" ? "Mock Test" : (isLive ? "YouTube Live ક્લાસ" : "YouTube વિડીયો"));
+  let subLabel = it.type === "pdf" ? "PDF નોટ્સ" : (it.type === "test" ? "Mock Test" : (isLive ? "YouTube Live ક્લાસ" : (extractYoutubePlaylistId(it.url) ? "📚 YouTube Playlist (બધા વિડીયો)" : "YouTube વિડીયો")));
   if (it.type === "test") {
     const matched = state.tests.find(x => String(x.id||"").trim() === String(it.testId||"").trim() || String(x._key||"").trim() === String(it.testId||"").trim() || String(x.title||"").trim().toLowerCase() === String(it.title||"").trim().toLowerCase());
     if (matched) subLabel = `${asArr(matched.questions).length} પ્રશ્નો • ${matched.durationMin || 15} મિનિટ`;
